@@ -1,10 +1,10 @@
 // Portal ranking integration v0.3. Never stores the four-digit login code.
 export function createRankingLink({loadSDK,storage,onProfile=()=>{},onStatus=()=>{}}){
- const prefix="nyanjara.portal.v1.", memory=new Map();
+ const prefix="nyanjara.portal.v1.", memory=new Map(),volatile=new Set();
  const key=(kind,id)=>prefix+kind+"."+id;
- function read(k){try{const s=storage.getItem(k);if(s!==null)return JSON.parse(s)}catch{}return memory.get(k)||null}
- function write(k,v){memory.set(k,v);try{storage.setItem(k,JSON.stringify(v))}catch{}}
- function remove(k){memory.delete(k);try{storage.removeItem(k)}catch{}}
+ function read(k){try{const s=storage.getItem(k);return s===null?(volatile.has(k)?memory.get(k)||null:null):JSON.parse(s)}catch{return memory.get(k)||null}}
+ function write(k,v){memory.set(k,v);try{storage.setItem(k,JSON.stringify(v));volatile.delete(k)}catch{volatile.add(k)}}
+ function remove(k){memory.delete(k);volatile.delete(k);try{storage.removeItem(k)}catch{}}
  function keys(){const a=new Set(memory.keys());try{for(let i=0;i<storage.length;i++){const k=storage.key(i);if(k)a.add(k)}}catch{}return [...a]}
  let sdk,session,refreshing,profile=null,known=false,active=null,draining=false,status="";
  const announce=(s)=>{status=s;onStatus(s)};
@@ -54,7 +54,7 @@ export function createRankingLink({loadSDK,storage,onProfile=()=>{},onStatus=()=
   const score=v.scores?.[gameUid],scores=players.map(p=>v.scores?.[p.id]);
   if(!Number.isSafeInteger(score)||scores.some(x=>!Number.isSafeInteger(x)))return;
   const q=key("pending",id),done=key("done",id);
-  if(read(done)){announce("ランキング反映済み");return}
+  const completed=read(done);if(completed){announce(completed.skipped?"ランキング対象外":"ランキング反映済み");return}
   if(!read(q))write(q,{id,uid:b.uid,values:{matches:1,high_score:score,...(score===Math.max(...scores)?{wins:1}:{})}});
   announce("ランキング送信中…");void drain();
  }
