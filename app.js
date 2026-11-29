@@ -79,19 +79,26 @@ soundLabel();
 function name(){const n=$("name").value.trim();if(!n)throw Error("ニックネームを入力してね");localStorage.setItem("donjara-name",n);return n}
 function watch(p,fn){unsubs.push(onValue(path(p),s=>fn(s.val()),error))}
 function settings(){return {size:+$("size").value,rounds:+$("rounds").value,points:Math.min(10000,Math.max(10,+$("points").value||100)),seconds:+$("seconds").value,cpu:$("cpu").checked,pon:$("ponSetting").value==="on"}}
-function render(){if(!meta)return;const ponEnabled=meta.settings.pon!==false;$("pon").hidden=!ponEnabled;$("roomRules").textContent=ponEnabled?"ポンあり":"ポンなし";const playing=!!view;$("lobby").hidden=playing;$("game").hidden=!playing;$("start").hidden=!host;$("start").disabled=Object.values(members).filter(m=>!m.spectator).length<2&&!meta.settings.cpu;
+function render(){if(!meta)return;const ponEnabled=meta.settings.pon!==false;$("pon").hidden=!ponEnabled;$("roomRules").textContent=ponEnabled?"ポンあり":"ポンなし";const playing=!!view;document.body.classList.toggle("playing",playing);$("lobby").hidden=playing;$("game").hidden=!playing;$("start").hidden=!host;$("start").disabled=Object.values(members).filter(m=>!m.spectator).length<2&&!meta.settings.cpu;
 $("members").replaceChildren(...Object.values(members).map(m=>el("div",m.name+(m.spectator?"（観戦）":""),"player")));
 if(!playing)return;
 const p=view.players||[],my=p.find(x=>x.id===uid),hand=priv?.seq===view.seq?Object.values(priv.hand||{}):[],melds=Object.values(view.melds?.[uid]||{}).map(m=>({...m,tiles:Object.values(m.tiles||{})}));
-$("players").replaceChildren(...p.map((x,i)=>{
+const seatOrder=my?[...p.slice(p.indexOf(my)+1),...p.slice(0,p.indexOf(my)+1)]:p;
+$("table").dataset.seats=String(p.length);$("players").replaceChildren(...seatOrder.map(x=>{const i=p.indexOf(x);
  const current=i===view.turn&&view.phase==="turn",card=el("div",null,"player"+(current?" active":"")+(x.id===uid?" me":""));
  const avatar=el("span",null,"player-avatar");avatar.setAttribute("aria-hidden","true");avatar.style.backgroundPosition=(i%4)*100/3+"% "+Math.floor(i/4)*100/3+"%";
  const body=el("div",null,"player-body"),name=el("div",x.name,"player-name"),score=el("div",view.scores[x.id]+" 点","player-score"),tags=el("div",null,"player-tags");
- if(x.id===uid)tags.append(el("span","あなた","tag own"));if(x.cpu)tags.append(el("span","CPU","tag"));if(view.ready?.[x.id])tags.append(el("span","リーチ","tag reach"));if(current)tags.append(el("span","手番","tag turn"));
+ card.title=x.name+"： "+view.scores[x.id]+"点"+(x.id===uid?"（自分）":"")+(view.ready?.[x.id]?"・リーチ":"")+(current?"・手番":"");if(view.ready?.[x.id])tags.append(el("span","リーチ","tag reach"));if(current)tags.append(el("span","手番","tag turn"));
  body.append(name,score,tags);card.append(avatar,body);return card
 }));
 renderInfo();
-$("rivers").replaceChildren(...p.map(x=>{const r=el("div",null,"river"+(p[view.turn]?.id===x.id&&view.phase==="turn"?" river-active":"")),t=el("div",null,"tiles");r.append(el("div",x.name,"river-name"));Object.values(view.rivers?.[x.id]||{}).forEach(i=>t.append(tile(i)));r.append(t);for(const m of Object.values(view.melds?.[x.id]||{})){const row=el("div",null,"meld");row.append(el("span","ポン","meld-tag"));Object.values(m.tiles||{}).forEach(i=>row.append(tile(i)));r.append(row)}return r}));
+$("rivers").replaceChildren(...seatOrder.map(x=>{
+ const current=p[view.turn]?.id===x.id&&view.phase==="turn",r=el("div",null,"river"+(current?" river-active":"")+(x.id===uid?" river-me":"")),head=el("div",null,"river-head"),name=el("span",x.name+(x.id===uid?"（自分）":""),"river-name"),discard=Object.values(view.rivers?.[x.id]||{}),meldList=Object.values(view.melds?.[x.id]||{}),content=el("div",null,"river-content"),t=el("div",null,"tiles");
+ name.title=x.name;head.append(name,el("span",discard.length+"枚","river-count"));r.append(head);
+ discard.forEach((i,j)=>{const a=tile(i);if(j===discard.length-1)a.classList.add("last-discard");t.append(a)});
+ content.append(t);if(meldList.length){const meldArea=el("div",null,"river-melds");for(const m of meldList){const row=el("div",null,"meld");row.append(el("span","ポン","meld-tag"));Object.values(m.tiles||{}).forEach(i=>row.append(tile(i)));meldArea.append(row)}content.append(meldArea)}
+ r.append(content);r.dataset.discards=String(discard.length);r.dataset.melds=String(meldList.length);return r
+}));
 $("handHint").textContent=!my?"観戦中":view.phase==="turn"&&p[view.turn].id===uid?"あなたの番！":"順番を待ってね";$("hand").replaceChildren(...hand.map((x,i)=>{const t=tile(x,()=>{selected=i;render()});t.setAttribute("aria-pressed",String(i===selected));t.setAttribute("aria-label",E.animals[x]+(i===selected?" 選択中":""));if(i===selected)t.classList.add("selected");if(view.phase==="turn"&&view.players[view.turn].id===uid&&!view.afterPon&&i===hand.length-1)t.classList.add("drawn");return t}));
 $("ownMelds").replaceChildren(...melds.map(m=>{const row=el("div",null,"meld");row.append(el("span","ポン","meld-tag"));m.tiles.forEach(i=>row.append(tile(i)));return row}));
 const turn=my&&view.phase==="turn"&&p[view.turn].id===uid&&hand.length+melds.length*3===E.HAND,valid=turn&&selected>=0&&selected<hand.length&&(!view.ready?.[uid]||selected===hand.length-1);
@@ -101,7 +108,32 @@ $("ron").disabled=!(available&&priv.canRon);$("pon").disabled=!(ponEnabled&&avai
 $("ron").classList.toggle("offer",!$("ron").disabled);$("pon").classList.toggle("offer",!$("pon").disabled);$("tsumo").classList.toggle("offer",!$("tsumo").disabled);
 $("claimNotice").hidden=!(claim&&(priv.canRon||priv.canPon));$("claimNotice").textContent=claim?(pendingClaim===view.seq?"回答済み・ほかの人を待っています":E.animals[view.claim?.tile]+"： "+[priv.canRon?"ロン":null,priv.canPon?"ポン":null].filter(Boolean).join(" / ")+" できます！"):"";$("next").hidden=!host||view.phase!=="end";$("next").textContent=view.round>=view.settings.rounds?"新しい対戦":"次の対局";
 $("result").replaceChildren();if(view.result){$("result").append(el("div",view.result.winner?(view.result.from?"ロン！":"ツモ！"):"流局","result-title"));$("result").append(el("p",(p.find(x=>x.id===view.result.winner)?.name||"")+" "+view.result.name+" "+view.result.points+"点"+(view.result.riichiBonus?"（リーチ +"+view.result.riichiBonus+"点）":"")+(view.result.bonus?"（完全自力 +"+view.result.bonus+"点）":"")));Object.values(view.result.hand||{}).forEach(i=>$("result").append(tile(i)))}
+ scheduleRiverFit();
 }
+let riverFitFrame=0;
+function scheduleRiverFit(){if(riverFitFrame)return;riverFitFrame=requestAnimationFrame(()=>{riverFitFrame=0;fitRivers()})}
+function fitRivers(){
+ if(!document.body.classList.contains("playing"))return;
+ const rivers=[...$("rivers").children];if(!rivers.length)return;
+ // Fit all river piles to their allotted visible cells. Use a single tile size for the whole table.
+ let size=40;
+ for(const r of rivers){
+  const c=r.querySelector(".river-content");if(!c||!c.clientWidth||!c.clientHeight)continue;
+  const n=+r.dataset.discards,m=+r.dataset.melds,w=c.clientWidth,h=c.clientHeight;
+  let best=16;
+  for(let k=40;k>=16;k--){
+   const cols=Math.max(1,Math.floor((w+2)/(k+2)));
+   const discardHeight=n?Math.ceil(n/cols)*(k+2)-2:0;
+   const meldCols=Math.max(1,Math.floor((w+3)/(3*k+29)));
+   const meldHeight=m?Math.ceil(m/meldCols)*(k+7)+2:0;
+   if(discardHeight+meldHeight<=h){best=k;break}
+  }
+  size=Math.min(size,best)
+ }
+ $("rivers").style.setProperty("--river-tile",size+"px")
+}
+if(typeof ResizeObserver!=="undefined"){const observer=new ResizeObserver(scheduleRiverFit);observer.observe($("rivers"));observer.observe($("controls"))}
+window.addEventListener("resize",scheduleRiverFit,{passive:true});
 function renderInfo(){if(!view)return;$("info").textContent="第"+view.round+"/"+view.settings.rounds+"局 ｜ 山牌 "+view.remaining+"枚 ｜ "+view.log+(view.deadline?" ｜ "+Math.max(0,Math.ceil((view.deadline-Date.now())/1000))+"秒":"")}
 function hydrate(s){if(!s)return null;s.pile=Object.values(s.pile||{});s.players=Object.values(s.players||{});s.hands=s.hands||{};s.rivers=s.rivers||{};s.ready=s.ready||{};s.melds=s.melds||{};s.events=Object.values(s.events||{});for(const p of s.players){s.hands[p.id]=Object.values(s.hands[p.id]||{});s.rivers[p.id]=Object.values(s.rivers[p.id]||{});s.melds[p.id]=Object.values(s.melds[p.id]||{}).map(m=>({...m,tiles:Object.values(m.tiles||{})}))}if(s.claim){s.claim.eligible=Object.values(s.claim.eligible||{});s.claim.answers=s.claim.answers||{};s.claim.ron=Object.values(s.claim.ron||{});s.claim.pon=Object.values(s.claim.pon||{})}return s}
 async function publish(){const data={secret:state,public:E.publicView(state)};for(const p of state.players)if(!p.cpu)data["private/"+p.id]=E.privateView(state,p.id);await update(path(),data)}
@@ -116,7 +148,7 @@ meta=(await get(path("meta"))).val();host=meta.host===uid;view=null;priv=null;st
  }}view=v;if(view){view.players=Object.values(view.players||{});view.ready=view.ready||{};}render()});watch("private/"+uid,v=>{if(v&&(v.canPon||v.canRon)&&v.seq!==priv?.seq)sound("offer");priv=v;render()});if(host){state=hydrate((await get(path("secret"))).val());watch("commands",v=>{commands=v||{}})}timer=setInterval(()=>{renderInfo();process()},500);render()}
 async function begin(next=false){if(!host||busy)return;busy=true;try{let ps=next?state.players:Object.entries(members).filter(([,m])=>!m.spectator).slice(0,meta.settings.size).map(([id,m])=>({id,name:m.name,cpu:false}));if(!next&&meta.settings.cpu)while(ps.length<meta.settings.size)ps.push({id:"cpu"+ps.length,name:"CPU "+(ps.length+1),cpu:true});if(ps.length<2)throw Error("2人以上必要です");const old=next&&state.round<meta.settings.rounds?state:null;const seq=state?.seq||0;state=E.start(ps,meta.settings,old);state.seq=Math.max(seq+1,state.seq);await publish()}finally{busy=false}}
 async function send(type){if(!view||type==="pon"&&meta.settings.pon===false)return;const seq=view.seq,isClaim=["pon","ron","pass"].includes(type);if(isClaim){if(pendingClaim===seq)return;pendingClaim=seq;render()}try{await set(path("commands/"+uid),{type,index:selected,seq})}catch(e){if(pendingClaim===seq)pendingClaim=null;render();throw e}}
-function leave(){cancelSounds();clearInterval(timer);unsubs.forEach(f=>f());unsubs=[];if(!view&&!host)set(path("members/"+uid),null).catch(error);room=null;meta=null;view=null;priv=null;state=null;host=false;$("entry").hidden=false;$("room").hidden=true;const u=new URL(location.href);u.searchParams.delete("room");history.replaceState(null,"",u)}
+function leave(){document.body.classList.remove("playing");$("rulesMenu").open=false;cancelSounds();clearInterval(timer);unsubs.forEach(f=>f());unsubs=[];if(!view&&!host)set(path("members/"+uid),null).catch(error);room=null;meta=null;view=null;priv=null;state=null;host=false;$("entry").hidden=false;$("room").hidden=true;const u=new URL(location.href);u.searchParams.delete("room");history.replaceState(null,"",u)}
 for(let i=2;i<=8;i++)$("size").append(new Option(i+"人",i,i===4,i===4));$("name").value=localStorage.getItem("donjara-name")||"";$("code").value=new URL(location.href).searchParams.get("room")||"";for(const r of E.roles)$("roles").append(el("p",r.name+"："+r.points+"点 ／ "+r.description));$("roles").append(el("p","リーチ：宣言後にロンまたはツモで上がると +"+E.RIICHI_BONUS+"点。完全自力と重複します。"));$("roles").append(el("p","完全自力：ポンせずツモで上がると +10点。全役に頭2枚＋3枚組×3が必要です。"));
 $("create").disabled=$("join").disabled=true;$("create").onclick=safe(()=>enter(crypto.randomUUID().replaceAll("-","").slice(0,16),name(),true));$("join").onclick=safe(()=>{const c=$("code").value.trim();if(!/^[a-f0-9]{16}$/.test(c))throw Error("部屋コードを確認してね");return enter(c,name())});$("start").onclick=safe(()=>begin());$("next").onclick=safe(()=>begin(true));$("leave").onclick=leave;$("share").onclick=safe(async()=>{await navigator.clipboard.writeText(location.href);$("share").textContent="コピー済み！"});for(const t of ["discard","riichi","tsumo","ron","pon","pass"])$(t).onclick=safe(()=>send(t));
 try{uid=(await signInAnonymously(auth)).user.uid;$("status").textContent="接続済み";$("create").disabled=$("join").disabled=false}catch(e){$("status").textContent="接続失敗";error(e);$("create").disabled=$("join").disabled=true}
