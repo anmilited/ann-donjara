@@ -1,12 +1,96 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import {getDatabase,ref,set,get,update,onValue,runTransaction,serverTimestamp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+import {getDatabase,ref,set,get,update,onValue,runTransaction,serverTimestamp,onDisconnect} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+import {makePublicFrame,canPublish,createBroadcastLink} from "./spectate-link.js?v=16";
 import {createRankingLink} from "./portal-link.js?v=15";
 import {E} from "./engine.js?v=12";import {tiles} from "./tiles.js?v=04";
 const app=initializeApp({apiKey:"AIzaSyA-oO5UPEsZ42XEBNId-aBWpWr53anAoXI",authDomain:"ann-donjara.firebaseapp.com",databaseURL:"https://ann-donjara-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"ann-donjara",appId:"1:520246004216:web:c4f50425f8588d8a612e0d"});
 const auth=getAuth(app),db=getDatabase(app),$=id=>document.getElementById(id);
 let uid,room,meta,members={},view,priv,state,selected=-1,unsubs=[],busy=false,timer,host=false,commands={},pendingClaim=null;
-const portalLink=createRankingLink({loadSDK:()=>import("https://anmilited.github.io/nyan-portal/portal-sdk.js"),storage:localStorage,onProfile:(p,mode)=>{const input=$("name");if(p){input.value=p.nickname;input.readOnly=true;$("portalState").textContent="共通ID連携済み： "+p.nickname}else{if(input.readOnly)input.value=localStorage.getItem("donjara-name")||"";input.readOnly=false;$("portalState").textContent=mode==="error"?"ポータル接続未確認（ゲストで遊べます）":"ゲストプレイ（ランキング対象外）"}},onStatus:s=>{const e=$("portalResult");if(e)e.textContent=s}});
+const portalLink=createRankingLink({loadSDK:()=>import("https://anmilited.github.io/nyan-portal/portal-sdk.js"),storage:localStorage,onProfile:(p,mode)=>{const input=$("name");if(p){input.value=p.nickname;input.readOnly=true;$("portalState").textContent="共通ID連携済み： "+p.nickname}else{if(input.readOnly)input.value=localStorage.getItem("donjara-name")||"";input.readOnly=false;$("portalState").textContent=mode==="error"?"ポータル接続未確認（ゲストで遊べます）":"ゲストプレイ（ランキング対象外）"}liveProfileChanged(p,mode)},onStatus:s=>{const e=$("portalResult");if(e)e.textContent=s}});
+
+let liveConsent=false,liveConsentReady=false,liveConsentOwner=null,liveScope=0,liveStatus="off",liveHeartbeat=0,liveConnected=false;
+const liveBindingKey=id=>"nyanjara.live.owner."+id;
+let liveBindings=new Map();
+function bindLiveOwner(id,owner){liveBindings.set(id,owner||null);try{localStorage.setItem(liveBindingKey(id),JSON.stringify(owner||null))}catch{}}
+function getLiveOwner(id){if(liveBindings.has(id))return liveBindings.get(id);try{return JSON.parse(localStorage.getItem(liveBindingKey(id))||"null")}catch{return null}}
+async function loadLivePublisher(){
+ const sdk=await import("https://anmilited.github.io/nyan-portal/spectate-sdk.js");
+ return {startBroadcast:args=>new Promise((resolve,reject)=>{
+  // The room has one host; lock also excludes duplicate host tabs on this origin.
+  if(!navigator.locks){reject(Error("LIVE_LOCK_UNAVAILABLE"));return}
+  const lockName="nyanjara-live-"+room;
+  navigator.locks.request(lockName,{ifAvailable:true},async lock=>{
+   if(!lock){reject(Error("LIVE_ALREADY_OPEN"));return}
+   try{
+    const b=await sdk.startBroadcast(args);if(!b){resolve(null);return}
+    let release;const hold=new Promise(r=>release=r);let stopping;
+    resolve({...b,stop:()=>stopping||(stopping=(async()=>{try{await b.stop()}finally{release()}})())});await hold;
+   }catch(e){reject(e)}
+  }).catch(reject)
+ })};
+}
+const liveLink=createBroadcastLink({loadSDK:loadLivePublisher,onStatus:s=>{liveStatus=s;paintLive()}});
+function paintLive(){
+ const b=$("liveToggle"),status=$("liveState");if(!b||!status)return;
+ const eligible=!!room&&!!portalLink.profile&&!!members[uid]&&!members[uid].spectator&&(!view||view.players.some(p=>p.id===uid&&!p.cpu));
+ b.disabled=!eligible||!liveConsentReady;b.textContent=liveConsent?"公開 ON":"公開 OFF";b.setAttribute("aria-pressed",String(liveConsent));
+ const msg=!eligible?"公開には登録済みプレイヤーとしての参加が必要です。":!liveConsentReady?"公開設定の通信を確認中":!liveConsent?"観戦公開はOFFです":!view?"公開許可済み・対局開始待ち":!host?"公開許可済み・ホストと全員の同意待ち":liveStatus==="live"?"観戦広場に公開中":liveStatus==="starting"?"公開準備中":liveStatus==="error"?"公開接続未確認・再試行中":view.phase==="end"&&view.round===view.settings.rounds?"対局終了・公開停止":!getLiveOwner(view.matchId)?"次の対局開始時から公開可能":"全員の公開同意待ち";
+ status.textContent=msg;b.title=msg;
+}
+function syncLive(){
+ try{
+  const p=portalLink.profile,owner=view?.matchId?getLiveOwner(view.matchId):null;
+  if(!liveConnected||!canPublish({host,view,commands,uid,consent:liveConsent,playerUid:p?.uid,matchOwner:owner})){void liveLink.stop();paintLive();return}
+  const frame=makePublicFrame(view),humans=frame.players.filter(x=>!x.cpu).length;
+  void liveLink.sync({key:view.matchId+"-"+owner,playerUid:owner,mode:humans===1?"CPU戦":frame.players.some(x=>x.cpu)?"オンライン＋CPU":"オンライン対戦",detail:"第"+frame.round+"/"+frame.rounds+"局・"+frame.players.length+"人",frame});paintLive()
+ }catch{void liveLink.stop();paintLive()}
+}
+function revokeLive(){
+ liveConsent=false;liveConsentOwner=null;void liveLink.stop();paintLive();
+ if(room){const target=path("commands/"+uid);update(target,{liveConsent:false,liveAt:0}).catch(()=>{})}
+}
+function liveProfileChanged(p,mode){
+ if(!room)return;
+ if(liveConsent&&(mode==="error"||p?.uid!==liveConsentOwner))revokeLive();
+ if(host&&view?.matchId&&mode!=="error"){const owner=getLiveOwner(view.matchId);if(owner&&owner!==p?.uid)bindLiveOwner(view.matchId,null)}
+ syncLive()
+}
+function setupLiveConsent(){
+ const scope=++liveScope, target=path("commands/"+uid);
+ liveConsent=false;liveConsentOwner=null;liveConsentReady=false;liveConnected=false;paintLive();
+ let connEpoch=0;
+ // Existing command rule requires these three fields; consent is auxiliary, never a move.
+ const initial=update(target,{type:"spectate",seq:-1,index:-1,liveConsent:false,liveAt:0}).then(()=>true,()=>false);
+ unsubs.push(onValue(ref(db,".info/connected"),snap=>{
+  const e=++connEpoch;liveConnected=!!snap.val();liveConsentReady=false;
+  if(!liveConnected){liveConsent=false;liveConsentOwner=null;syncLive();return}
+  (async()=>{try{
+   if(!await initial||scope!==liveScope||e!==connEpoch)return;
+   await onDisconnect(target).update({liveConsent:false,liveAt:0});
+   if(scope!==liveScope||e!==connEpoch)return;
+   await update(target,{liveConsent:false,liveAt:0});
+   if(scope!==liveScope||e!==connEpoch)return;
+   liveConsentReady=true;paintLive();
+  }catch{if(scope===liveScope&&e===connEpoch){liveConsentReady=false;paintLive()}}})();
+ }));
+ liveHeartbeat=Date.now();
+}
+async function toggleLive(){
+ if(liveConsent){revokeLive();return}
+ const p=portalLink.profile;if(!room||!p||!liveConsentReady||!members[uid]||members[uid].spectator||view&&!view.players.some(x=>x.id===uid&&!x.cpu))return;
+ const scope=liveScope,target=path("commands/"+uid);liveConsent=true;liveConsentOwner=p.uid;liveHeartbeat=Date.now();paintLive();
+ try{await update(target,{liveConsent:true,liveAt:serverTimestamp()});if(scope===liveScope)syncLive()}catch{if(scope===liveScope)revokeLive()}
+}
+function liveTick(){
+ if(liveConsent&&liveConsentReady&&Date.now()-liveHeartbeat>=15000){
+  liveHeartbeat=Date.now();const scope=liveScope;update(path("commands/"+uid),{liveConsent:true,liveAt:serverTimestamp()}).catch(()=>{if(scope===liveScope)revokeLive()})
+ }
+ if(host)syncLive();
+}
+$("liveToggle").onclick=()=>void toggleLive();
+window.addEventListener("pagehide",()=>{if(room)revokeLive()});
+
 const error=e=>{$("error").textContent=e?.message||String(e)};
 const safe=fn=>async()=>{try{$("error").textContent="";await fn()}catch(e){error(e)}};
 const path=(p="")=>ref(db,"rooms/"+room+(p?"/"+p:""));
@@ -140,17 +224,17 @@ function renderInfo(){if(!view)return;$("info").textContent="第"+view.round+"/"
 function hydrate(s){if(!s)return null;s.pile=Object.values(s.pile||{});s.players=Object.values(s.players||{});s.hands=s.hands||{};s.rivers=s.rivers||{};s.ready=s.ready||{};s.melds=s.melds||{};s.events=Object.values(s.events||{});for(const p of s.players){s.hands[p.id]=Object.values(s.hands[p.id]||{});s.rivers[p.id]=Object.values(s.rivers[p.id]||{});s.melds[p.id]=Object.values(s.melds[p.id]||{}).map(m=>({...m,tiles:Object.values(m.tiles||{})}))}if(s.claim){s.claim.eligible=Object.values(s.claim.eligible||{});s.claim.answers=s.claim.answers||{};s.claim.ron=Object.values(s.claim.ron||{});s.claim.pon=Object.values(s.claim.pon||{})}return s}
 async function publish(){const data={secret:state,public:{...E.publicView(state),...(state.matchId?{matchId:state.matchId,matchStartSeq:state.matchStartSeq}:{})}};for(const p of state.players)if(!p.cpu)data["private/"+p.id]=E.privateView(state,p.id);await update(path(),data)}
 async function process(){if(!host||!state||busy)return;busy=true;try{let changed=false;for(const [id,c] of Object.entries(commands||{})){if(c.seq===state.seq&&E.move(state,id,c)){changed=true;break}}if(!changed){const p=state.players[state.turn];if(state.phase!=="turn"||!p.cpu||Date.now()-(state.lastMove||0)>900)changed=E.tick(state)}if(changed){state.lastMove=Date.now();await publish()}}catch(e){error(e);state=hydrate((await get(path("secret"))).val())}finally{busy=false}}
-async function enter(code,n,create=false){primeSamples();room=code;const root=path();if(create){await set(root,{meta:{host:uid,version:7,settings:settings(),createdAt:serverTimestamp()},members:{[uid]:{name:n,spectator:false}}})}else{const m=(await get(path("meta"))).val();if(!m)throw Error("部屋が見つかりません");if(m.version!==7)throw Error("旧バージョンの部屋です。全員再読み込みして新しい部屋を作ってね");const old=(await get(path("members/"+uid))).val();if(!old){const current=(await get(path("members"))).val()||{},started=(await get(path("public"))).exists();await set(path("members/"+uid),{name:n,spectator:started||Object.values(current).filter(x=>!x.spectator).length>=m.settings.size})}}
-meta=(await get(path("meta"))).val();host=meta.host===uid;view=null;priv=null;state=null;selected=-1;pendingClaim=null;commands={};$("entry").hidden=true;$("room").hidden=false;$("roomCode").textContent="部屋 "+room;const u=new URL(location.href);u.searchParams.set("room",room);history.replaceState(null,"",u);watch("members",v=>{members=v||{};render()});watch("public",v=>{if(view?.seq!==v?.seq){selected=-1;pendingClaim=null;if(v){
+async function enter(code,n,create=false){primeSamples();room=code;const root=path();if(create){await set(root,{meta:{host:uid,version:8,settings:settings(),createdAt:serverTimestamp()},members:{[uid]:{name:n,spectator:false}}})}else{const m=(await get(path("meta"))).val();if(!m)throw Error("部屋が見つかりません");if(m.version!==8)throw Error("旧バージョンの部屋です。全員再読み込みして新しい部屋を作ってね");const old=(await get(path("members/"+uid))).val();if(!old){const current=(await get(path("members"))).val()||{},started=(await get(path("public"))).exists();await set(path("members/"+uid),{name:n,spectator:started||Object.values(current).filter(x=>!x.spectator).length>=m.settings.size})}}
+meta=(await get(path("meta"))).val();host=meta.host===uid;view=null;priv=null;state=null;selected=-1;pendingClaim=null;commands={};$("entry").hidden=true;$("room").hidden=false;$("roomCode").textContent="部屋 "+room;const u=new URL(location.href);u.searchParams.set("room",room);history.replaceState(null,"",u);watch("members",v=>{members=v||{};render();paintLive();syncLive()});watch("public",v=>{if(view?.seq!==v?.seq){selected=-1;pendingClaim=null;if(v){
  const events=Object.values(v.events||{}),fresh=(!view||view.phase==="end")&&v.phase==="turn"&&events.length===1&&events[0].type==="turn"&&v.remaining===E.deck(Object.values(v.players||{}).length).length-E.BASE*Object.values(v.players||{}).length-1;
  if(fresh)sound("shuffle");
  let offset=fresh?.65:0;
  for(const e of events){sound(e.type,e.id===uid,offset);offset+=["pon","riichi","ron","tsumo"].includes(e.type)?.55:.17}
  if(v.phase==="end"&&v.result?.winner)sound("score",false,offset+.15)
- }}view=v;if(view){view.players=Object.values(view.players||{});view.ready=view.ready||{};portalLink.observe(room,view,uid);}render()});watch("private/"+uid,v=>{if(v&&(v.canPon||v.canRon)&&v.seq!==priv?.seq)sound("offer");priv=v;render()});if(host){state=hydrate((await get(path("secret"))).val());watch("commands",v=>{commands=v||{}})}timer=setInterval(()=>{renderInfo();process()},500);render()}
-async function begin(next=false){if(!host||busy)return;busy=true;try{let ps=next?state.players:Object.entries(members).filter(([,m])=>!m.spectator).slice(0,meta.settings.size).map(([id,m])=>({id,name:m.name,cpu:false}));if(!next&&meta.settings.cpu)while(ps.length<meta.settings.size)ps.push({id:"cpu"+ps.length,name:"CPU "+(ps.length+1),cpu:true});if(ps.length<2)throw Error("2人以上必要です");const old=next&&state.round<meta.settings.rounds?state:null;const seq=state?.seq||0;state=E.start(ps,meta.settings,old);state.seq=Math.max(seq+1,state.seq);state.matchId=old?.matchId||"jara-"+room+"-"+state.seq;state.matchStartSeq=old?.matchStartSeq||state.seq;await publish()}finally{busy=false}}
-async function send(type){if(!view||type==="pon"&&meta.settings.pon===false)return;const seq=view.seq,isClaim=["pon","ron","pass"].includes(type);if(isClaim){if(pendingClaim===seq)return;pendingClaim=seq;render()}try{await set(path("commands/"+uid),{type,index:selected,seq})}catch(e){if(pendingClaim===seq)pendingClaim=null;render();throw e}}
-function leave(){portalLink.leave();void portalLink.refresh();document.body.classList.remove("playing");$("rulesMenu").open=false;cancelSounds();clearInterval(timer);unsubs.forEach(f=>f());unsubs=[];if(!view&&!host)set(path("members/"+uid),null).catch(error);room=null;meta=null;view=null;priv=null;state=null;host=false;$("entry").hidden=false;$("room").hidden=true;const u=new URL(location.href);u.searchParams.delete("room");history.replaceState(null,"",u)}
+ }}view=v;if(view){view.players=Object.values(view.players||{});view.ready=view.ready||{};portalLink.observe(room,view,uid);}render();syncLive()});watch("private/"+uid,v=>{if(v&&(v.canPon||v.canRon)&&v.seq!==priv?.seq)sound("offer");priv=v;render()});if(host){state=hydrate((await get(path("secret"))).val());watch("commands",v=>{commands=v||{};syncLive()})}setupLiveConsent();timer=setInterval(()=>{renderInfo();process();liveTick()},500);render()}
+async function begin(next=false){if(!host||busy)return;busy=true;try{let ps=next?state.players:Object.entries(members).filter(([,m])=>!m.spectator).slice(0,meta.settings.size).map(([id,m])=>({id,name:m.name,cpu:false}));if(!next&&meta.settings.cpu)while(ps.length<meta.settings.size)ps.push({id:"cpu"+ps.length,name:"CPU "+(ps.length+1),cpu:true});if(ps.length<2)throw Error("2人以上必要です");const old=next&&state.round<meta.settings.rounds?state:null;const seq=state?.seq||0;state=E.start(ps,meta.settings,old);state.seq=Math.max(seq+1,state.seq);state.matchId=old?.matchId||"jara-"+room+"-"+state.seq;state.matchStartSeq=old?.matchStartSeq||state.seq;if(!old){void liveLink.stop();bindLiveOwner(state.matchId,portalLink.profile?.uid||null)}await publish()}finally{busy=false}}
+async function send(type){if(!view||type==="pon"&&meta.settings.pon===false)return;const seq=view.seq,isClaim=["pon","ron","pass"].includes(type);if(isClaim){if(pendingClaim===seq)return;pendingClaim=seq;render()}try{await update(path("commands/"+uid),{type,index:selected,seq})}catch(e){if(pendingClaim===seq)pendingClaim=null;render();throw e}}
+function leave(){revokeLive();liveScope++;liveConsentReady=false;liveConnected=false;portalLink.leave();void portalLink.refresh();document.body.classList.remove("playing");$("rulesMenu").open=false;cancelSounds();clearInterval(timer);unsubs.forEach(f=>f());unsubs=[];if(!view&&!host)set(path("members/"+uid),null).catch(error);room=null;meta=null;view=null;priv=null;state=null;host=false;$("entry").hidden=false;$("room").hidden=true;const u=new URL(location.href);u.searchParams.delete("room");history.replaceState(null,"",u)}
 for(let i=2;i<=8;i++)$("size").append(new Option(i+"人",i,i===4,i===4));$("name").value=localStorage.getItem("donjara-name")||"";$("code").value=new URL(location.href).searchParams.get("room")||"";for(const r of E.roles)$("roles").append(el("p",r.name+"："+r.points+"点 ／ "+r.description));$("roles").append(el("p","リーチ：宣言後にロンまたはツモで上がると +"+E.RIICHI_BONUS+"点。完全自力と重複します。"));$("roles").append(el("p","完全自力：ポンせずツモで上がると +10点。全役に頭2枚＋3枚組×3が必要です。"));
 $("create").disabled=$("join").disabled=true;async function refreshBeforeJoin(){await Promise.race([portalLink.refresh(),new Promise(resolve=>setTimeout(resolve,1800))])}
 $("create").onclick=safe(async()=>{await refreshBeforeJoin();return enter(crypto.randomUUID().replaceAll("-","").slice(0,16),name(),true)});$("join").onclick=safe(async()=>{await refreshBeforeJoin();const c=$("code").value.trim();if(!/^[a-f0-9]{16}$/.test(c))throw Error("部屋コードを確認してね");return enter(c,name())});$("start").onclick=safe(async()=>{await refreshBeforeJoin();return begin()});$("next").onclick=safe(async()=>{if(view?.round===view?.settings.rounds)await refreshBeforeJoin();return begin(true)});$("leave").onclick=leave;$("share").onclick=safe(async()=>{await navigator.clipboard.writeText(location.href);$("share").textContent="コピー済み！"});for(const t of ["discard","riichi","tsumo","ron","pon","pass"])$(t).onclick=safe(()=>send(t));
