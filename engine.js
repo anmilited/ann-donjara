@@ -1,23 +1,41 @@
 export const E = (function engine(){
- const animals=["ネコ","イヌ","サル","トリ","ウサギ","クマ","パンダ","キツネ","カエル","万能"];
+ const animals=["ネコ","イヌ","サル","トリ","ウサギ","クマ","パンダ","キツネ","カエル","トラ","ライオン","ゾウ","ペンギン","ハムスター","コアラ","万能"];
+ const WILD=15,HAND=11,BASE=10;
  const roles=[
- {name:"一色どうぶつ",points:100,patterns:Array.from({length:9},(_,i)=>Array(9).fill(i))},
- {name:"どうぶつ大行進",points:50,patterns:[[0,1,2,3,4,5,6,7,8]]},
- {name:"ペット大集合",points:30,patterns:[[0,0,0,1,1,1,4,4,4]]},
- {name:"森の仲間たち",points:30,patterns:[[2,2,2,5,5,5,7,7,7]]},
- {name:"なかよし動物",points:10,triples:true}
+ {name:"大家族",points:100,description:"同じ動物で11枚",mono:true},
+ {name:"ペット大集合",points:30,description:"ネコ・イヌ・ウサギ・ハムスターだけで構成",group:[0,1,4,13]},
+ {name:"猛獣大集合",points:30,description:"クマ・キツネ・トラ・ライオンだけで構成",group:[5,7,9,10]},
+ {name:"森の仲間たち",points:30,description:"サル・クマ・パンダ・キツネ・コアラだけで構成",group:[2,5,6,7,14]},
+ {name:"水辺の仲間たち",points:30,description:"トリ・カエル・ペンギンだけで構成",group:[3,8,12]},
+ {name:"なかよし動物",points:10,description:"同じ牌2枚の頭＋同じ牌3枚組×3"}
  ];
  function role(hand,melds=[]){
-  hand=[...hand,...melds.flatMap(m=>m.tiles)];if(hand.length!==9)return null;
-  const c=Array(10).fill(0); for(const x of hand){if(!Number.isInteger(x)||x<0||x>9)return null;c[x]++}
-  return roles.find(r=>r.triples?c.slice(0,9).reduce((n,x)=>n+(3-x%3)%3,0)<=c[9]:r.patterns.some(p=>{const t=Array(9).fill(0);p.forEach(x=>t[x]++);return t.every((n,i)=>n>=c[i])}))||null;
+  if(melds.length>3||hand.length+melds.length*3!==HAND)return null;
+  if(melds.some(m=>m.tiles.length!==3||m.tiles[0]===WILD||!m.tiles.every(x=>x===m.tiles[0])))return null;
+  const c=Array(WILD).fill(0);let w=0;for(const x of hand){if(!Number.isInteger(x)||x<0||x>WILD)return null;if(x===WILD)w++;else c[x]++}
+  const all=[...hand,...melds.flatMap(m=>m.tiles)];if(all.some(x=>!Number.isInteger(x)||x<0||x>WILD))return null;
+  function fits(ids){
+   if(c.some((n,i)=>n&&!ids.includes(i))||melds.some(m=>!ids.includes(m.tiles[0])))return false;
+   // Allocate one pair from concealed tiles; the rest must be triples.
+   for(const head of ids){
+    const pairWild=Math.max(0,2-c[head]);if(pairWild>w)continue;
+    let need=pairWild;
+    for(const i of ids){const n=c[i]-(i===head?Math.min(2,c[i]):0);need+=(3-n%3)%3}
+    if(need<=w&&(w-need)%3===0)return true;
+   }return false;
+  }
+  const ids=Array.from({length:WILD},(_,i)=>i);
+  if(!fits(ids))return null;
+  const natural=[...new Set(all.filter(x=>x!==WILD))];
+  if(natural.length===1&&fits(natural))return roles[0];
+  return roles.find(r=>r.group&&fits(r.group))||roles[roles.length-1];
  }
  function waits(hand,melds=[]){return animals.map((_,i)=>i).filter(i=>role([...hand,i],melds));}
- function deck(n,random=Math.random){const copies=n<=4?9:n<=6?11:13,w=n<=4?1:n<=6?3:5;const a=Array.from({length:9},(_,i)=>Array(copies).fill(i)).flat().concat(Array(w).fill(9));for(let i=a.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+ function deck(n,random=Math.random){const copies=n<=4?9:n<=6?10:11,w=2;const a=Array.from({length:WILD},(_,i)=>Array(copies).fill(i)).flat().concat(Array(w).fill(WILD));for(let i=a.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
  function start(players,settings,old=null,now=Date.now(),random=Math.random){
   const pile=deck(players.length,random),round=old?old.round+1:1,turn=(round-1)%players.length;
   const s={players,settings,round,seq:(old?.seq||0)+1,turn,phase:"turn",pile,hands:{},rivers:{},melds:{},ready:{},scores:{},claim:null,result:null,deadline:0,log:"対局開始",events:[],afterPon:false};
-  for(const p of players){s.hands[p.id]=pile.splice(0,8).sort((a,b)=>a-b);s.rivers[p.id]=[];s.melds[p.id]=[];s.scores[p.id]=old?.scores?.[p.id]??settings.points}
+  for(const p of players){s.hands[p.id]=pile.splice(0,BASE).sort((a,b)=>a-b);s.rivers[p.id]=[];s.melds[p.id]=[];s.scores[p.id]=old?.scores?.[p.id]??settings.points}
   draw(s,now);return s;
  }
  function event(s,type,id){s.events.push({type,id:id||""})}
@@ -27,13 +45,13 @@ export const E = (function engine(){
   const p=s.players[s.turn];s.hands[p.id].push(s.pile.pop());s.phase="turn";s.deadline=s.settings.seconds?now+s.settings.seconds*1000:0;s.log=p.name+" のターン";event(s,"turn",p.id);
  }
  function finish(s,id,from,hand){
-  const r=role(hand,s.melds[id]);if(!r)return false;
+  const base=role(hand,s.melds[id]);if(!base)return false;const bonus=!from&&!s.melds[id].length?10:0;const r={...base,points:base.points+bonus};
   if(from){s.scores[from]-=r.points;s.scores[id]+=r.points}
   else {const others=s.players.filter(p=>p.id!==id);let total=0;others.forEach((p,i)=>{const pay=Math.floor(r.points/others.length)+(i<r.points%others.length?1:0);s.scores[p.id]-=pay;total+=pay});s.scores[id]+=total}
-  s.phase="end";s.deadline=0;s.result={winner:id,from:from||"",name:r.name,points:r.points,hand:[...hand,...s.melds[id].flatMap(m=>m.tiles)]};s.claim=null;s.log=s.players.find(p=>p.id===id).name+" が"+(from?"ロン！":"ツモ！");event(s,from?"ron":"tsumo",id);return true;
+  s.phase="end";s.deadline=0;s.result={winner:id,from:from||"",name:r.name,points:r.points,bonus,hand:[...hand,...s.melds[id].flatMap(m=>m.tiles)]};s.claim=null;s.log=s.players.find(p=>p.id===id).name+" が"+(from?"ロン！":"ツモ！");event(s,from?"ron":"tsumo",id);return true;
  }
  function advance(s,now){s.turn=(s.turn+1)%s.players.length;draw(s,now)}
- function canPon(s,id,tile){return tile!==9&&!s.ready[id]&&s.hands[id].filter(x=>x===tile).length>=2}
+ function canPon(s,id,tile){return tile!==WILD&&!s.ready[id]&&s.melds[id].length<3&&s.hands[id].filter(x=>x===tile).length>=2}
  function pon(s,id,c,now){
   const hand=s.hands[id];for(let i=0;i<2;i++)hand.splice(hand.indexOf(c.tile),1);
   s.rivers[c.from].pop();s.melds[id].push({tiles:[c.tile,c.tile,c.tile],from:c.from});s.turn=s.players.findIndex(p=>p.id===id);s.claim=null;s.phase="turn";s.afterPon=true;s.deadline=s.settings.seconds?now+s.settings.seconds*1000:0;s.log=s.players[s.turn].name+" がポン！ 牌を1枚捨ててね";event(s,"pon",id);event(s,"turn",id);
@@ -65,18 +83,19 @@ export const E = (function engine(){
   const tile=h[cmd.index];s.hands[id]=after.sort((a,b)=>a-b);s.rivers[id].push(tile);s.afterPon=false;event(s,"discard",id);
   const eligible=[],ron=[],ponIds=[];
   for(let i=1;i<s.players.length;i++){const p=s.players[(s.turn+i)%s.players.length],r=!!role([...s.hands[p.id],tile],s.melds[p.id]),q=canPon(s,p.id,tile);if(r)ron.push(p.id);if(q)ponIds.push(p.id);if(r||q)eligible.push(p.id)}
-  if(eligible.length){s.phase="claim";s.claim={from:id,tile,eligible,ron,pon:ponIds,answers:{}};for(const p of s.players)if(p.cpu&&eligible.includes(p.id))s.claim.answers[p.id]=ron.includes(p.id)?"ron":s.hands[p.id].filter(x=>x===tile).length===2?"pon":"pass";s.deadline=now+12000;s.log="ロン・ポン確認中";resolve(s,now)}else advance(s,now);
+  if(eligible.length){s.phase="claim";s.claim={from:id,tile,eligible,ron,pon:ponIds,answers:{}};for(const p of s.players)if(p.cpu&&eligible.includes(p.id))s.claim.answers[p.id]=ron.includes(p.id)?"ron":cpuPon(s,p.id,tile)?"pon":"pass";s.deadline=now+12000;s.log="ロン・ポン確認中";resolve(s,now)}else advance(s,now);
   s.seq++;return true;
  }
+ function cpuPon(s,id,tile){const h=s.hands[id],count=h.filter(x=>x===tile).length;if(count!==2)return false;const other=h.filter(x=>x!==tile&&x!==WILD);return other.some(x=>other.filter(y=>y===x).length%3===2)||h.includes(WILD)}
  function tick(s,now=Date.now()){
   if(s.phase==="claim"&&now>=s.deadline){s.events=[];resolve(s,now);s.seq++;return true}
   if(s.phase!=="turn")return false;const p=s.players[s.turn],h=s.hands[p.id];
   if(!p.cpu&&!(s.deadline&&now>=s.deadline))return false;
   if(!s.afterPon&&role(h,s.melds[p.id]))return move(s,p.id,{seq:s.seq,type:"tsumo"},now);
-  let index=h.length-1;if(!s.ready[p.id]&&p.cpu){const counts=Array(10).fill(0);h.forEach(x=>counts[x]++);let best=Infinity;h.forEach((x,i)=>{const v=x===9?99:counts[x]%3===1?0:counts[x]%3===2?2:4;if(v<best){best=v;index=i}})}
+  let index=h.length-1;if(!s.ready[p.id]&&p.cpu){const counts=Array(animals.length).fill(0);h.forEach(x=>counts[x]++);let best=Infinity;h.forEach((x,i)=>{const v=x===WILD?99:counts[x]%3===1?0:counts[x]%3===2?2:4;if(v<best){best=v;index=i}})}
   return move(s,p.id,{seq:s.seq,type:"discard",index},now);
  }
  function publicView(s){return {players:s.players,settings:s.settings,round:s.round,seq:s.seq,turn:s.turn,phase:s.phase,rivers:s.rivers,melds:s.melds,ready:s.ready,scores:s.scores,remaining:s.pile.length,deadline:s.deadline,claim:s.claim?{from:s.claim.from,tile:s.claim.tile}:null,result:s.result,log:s.log,events:s.events,afterPon:s.afterPon}}
  function privateView(s,id){const c=s.phase==="claim"?s.claim:null,open=c&&!c.answers[id];return {seq:s.seq,hand:s.hands[id],canRon:!!(open&&c.ron.includes(id)),canPon:!!(open&&c.pon.includes(id))}}
- return {animals,roles,role,waits,deck,start,move,tick,publicView,privateView};
+ return {animals,roles,role,waits,deck,start,move,tick,publicView,privateView,WILD,HAND,BASE};
 })();
