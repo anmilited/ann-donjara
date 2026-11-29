@@ -176,3 +176,5 @@ body.playing #result .tile{width:26px;margin:1px;padding:0;border-bottom-width:2
  body.playing #result:not(:empty){max-height:45%}
 }
 @media(max-width:350px) and (orientation:portrait){body.playing #status{display:none}body.playing h1 small{display:block;margin:1px 0 0}#table #players .player-avatar{width:15px}}
+
+.portal-link{display:grid;gap:4px;padding:9px 11px;border:1px solid #b6dac9;border-radius:12px;background:#eaf7ef;color:#28634e;font-size:12px;font-weight:700}.portal-link a{color:#28634e;text-underline-offset:2px}.portal-link span{overflow-wrap:anywhere}#name[readonly]{background:#eaf7ef;color:#28634e}#result .portal-result{font-size:10px;color:#28634e;margin:4px 0 0}
