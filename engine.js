@@ -1,6 +1,6 @@
 export const E = (function engine(){
  const animals=["グレー","茶トラ白","黒猫","白猫","三毛猫","ハチワレ","クリーム","ブルー","サバトラ","キジトラ","シャム","サビ猫","茶トラ","長毛猫","サバ白","金の肉球"];
- const WILD=15,HAND=11,BASE=10;
+ const WILD=15,HAND=11,BASE=10,RIICHI_BONUS=10;
  const roles=[{"name":"にゃんこ大家族","points":100,"description":"同じ猫で11枚","mono":true},{"name":"あったかにゃんこ","points":30,"description":"茶トラ白・クリーム・キジトラ・茶トラだけ","group":[1,6,9,12]},{"name":"モノクロにゃんこ","points":30,"description":"黒猫・白猫・ハチワレ・長毛猫だけ","group":[2,3,5,13]},{"name":"ブルーにゃんこ","points":30,"description":"グレー・ブルー・サバトラ・サバ白だけ","group":[0,7,8,14]},{"name":"模様にゃんこ","points":30,"description":"三毛猫・シャム・サビ猫だけ","group":[4,10,11]},{"name":"なかよしにゃんこ","points":10,"description":"同じ猫2枚の頭＋同じ猫3枚組×3"}];
  function role(hand,melds=[]){
   if(melds.length>3||hand.length+melds.length*3!==HAND)return null;
@@ -38,10 +38,10 @@ export const E = (function engine(){
   const p=s.players[s.turn];s.hands[p.id].push(s.pile.pop());s.phase="turn";s.deadline=s.settings.seconds?now+s.settings.seconds*1000:0;s.log=p.name+" のターン";event(s,"turn",p.id);
  }
  function finish(s,id,from,hand){
-  const base=role(hand,s.melds[id]);if(!base)return false;const bonus=!from&&!s.melds[id].length?10:0;const r={...base,points:base.points+bonus};
+  const base=role(hand,s.melds[id]);if(!base)return false;const bonus=!from&&!s.melds[id].length?10:0;const riichiBonus=s.settings.riichiBonus!==false&&s.ready[id]?RIICHI_BONUS:0;const r={...base,points:base.points+bonus+riichiBonus};
   if(from){s.scores[from]-=r.points;s.scores[id]+=r.points}
   else {const others=s.players.filter(p=>p.id!==id);let total=0;others.forEach((p,i)=>{const pay=Math.floor(r.points/others.length)+(i<r.points%others.length?1:0);s.scores[p.id]-=pay;total+=pay});s.scores[id]+=total}
-  s.phase="end";s.deadline=0;s.result={winner:id,from:from||"",name:r.name,points:r.points,bonus,hand:[...hand,...s.melds[id].flatMap(m=>m.tiles)]};s.claim=null;s.log=s.players.find(p=>p.id===id).name+" が"+(from?"ロン！":"ツモ！");event(s,from?"ron":"tsumo",id);return true;
+  s.phase="end";s.deadline=0;s.result={winner:id,from:from||"",name:r.name,points:r.points,basePoints:base.points,bonus,riichiBonus,hand:[...hand,...s.melds[id].flatMap(m=>m.tiles)]};s.claim=null;s.log=s.players.find(p=>p.id===id).name+" が"+(from?"ロン！":"ツモ！");event(s,from?"ron":"tsumo",id);return true;
  }
  function advance(s,now){s.turn=(s.turn+1)%s.players.length;draw(s,now)}
  function canPon(s,id,tile){return s.settings.pon!==false&&tile!==WILD&&!s.ready[id]&&s.melds[id].length<3&&s.hands[id].filter(x=>x===tile).length>=2}
@@ -86,9 +86,10 @@ export const E = (function engine(){
   if(!p.cpu&&!(s.deadline&&now>=s.deadline))return false;
   if(!s.afterPon&&role(h,s.melds[p.id]))return move(s,p.id,{seq:s.seq,type:"tsumo"},now);
   let index=h.length-1;if(!s.ready[p.id]&&p.cpu){const counts=Array(animals.length).fill(0);h.forEach(x=>counts[x]++);let best=Infinity;h.forEach((x,i)=>{const v=x===WILD?99:counts[x]%3===1?0:counts[x]%3===2?2:4;if(v<best){best=v;index=i}})}
-  return move(s,p.id,{seq:s.seq,type:"discard",index},now);
+  const riichi=p.cpu&&s.settings.riichiBonus!==false&&!s.ready[p.id]&&!s.melds[p.id].length&&waits(h.filter((_,i)=>i!==index)).length>0;
+  return move(s,p.id,{seq:s.seq,type:riichi?"riichi":"discard",index},now);
  }
  function publicView(s){return {players:s.players,settings:s.settings,round:s.round,seq:s.seq,turn:s.turn,phase:s.phase,rivers:s.rivers,melds:s.melds,ready:s.ready,scores:s.scores,remaining:s.pile.length,deadline:s.deadline,claim:s.claim?{from:s.claim.from,tile:s.claim.tile}:null,result:s.result,log:s.log,events:s.events,afterPon:s.afterPon}}
  function privateView(s,id){const c=s.phase==="claim"?s.claim:null,open=c&&!c.answers[id];return {seq:s.seq,hand:s.hands[id],canRon:!!(open&&c.ron.includes(id)),canPon:!!(s.settings.pon!==false&&open&&c.pon.includes(id))}}
- return {animals,roles,role,waits,deck,start,move,tick,publicView,privateView,WILD,HAND,BASE};
+ return {animals,roles,role,waits,deck,start,move,tick,publicView,privateView,WILD,HAND,BASE,RIICHI_BONUS};
 })();
