@@ -27,7 +27,7 @@ function render(f){
 function show(s){
  if(disposed)return;
  if(s==="live"){accept=true;status.textContent=hasFrame?"● LIVE　リアルタイム観戦中":"盤面を読み込み中…";return}
- accept=false;
+ if(s!=="reconnecting"&&s!=="invalid_frame")accept=false;
  const labels={login_required:"ポータルへの登録・ログインが必要です。",ended:"公開が終了しました。",reconnecting:"接続が途切れました。再接続中…",unavailable:"観戦できません。公開状態または接続を確認してください。",invalid_frame:"盤面データが正しくありません。"};
  status.textContent=labels[s]||"観戦を準備中…";
  if(s!=="reconnecting"){table.hidden=true;hasFrame=false;rivers.replaceChildren()}
