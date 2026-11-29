@@ -1,14 +1,7 @@
 export const E = (function engine(){
- const animals=["ネコ","イヌ","サル","トリ","ウサギ","クマ","パンダ","キツネ","カエル","トラ","ライオン","ゾウ","ペンギン","ハムスター","コアラ","万能"];
+ const animals=["グレー","茶トラ白","黒猫","白猫","三毛猫","ハチワレ","クリーム","ブルー","サバトラ","キジトラ","シャム","サビ猫","茶トラ","長毛猫","サバ白","金の肉球"];
  const WILD=15,HAND=11,BASE=10;
- const roles=[
- {name:"大家族",points:100,description:"同じ動物で11枚",mono:true},
- {name:"ペット大集合",points:30,description:"ネコ・イヌ・ウサギ・ハムスターだけで構成",group:[0,1,4,13]},
- {name:"猛獣大集合",points:30,description:"クマ・キツネ・トラ・ライオンだけで構成",group:[5,7,9,10]},
- {name:"森の仲間たち",points:30,description:"サル・クマ・パンダ・キツネ・コアラだけで構成",group:[2,5,6,7,14]},
- {name:"水辺の仲間たち",points:30,description:"トリ・カエル・ペンギンだけで構成",group:[3,8,12]},
- {name:"なかよし動物",points:10,description:"同じ牌2枚の頭＋同じ牌3枚組×3"}
- ];
+ const roles=[{"name":"にゃんこ大家族","points":100,"description":"同じ猫で11枚","mono":true},{"name":"あったかにゃんこ","points":30,"description":"茶トラ白・クリーム・キジトラ・茶トラだけ","group":[1,6,9,12]},{"name":"モノクロにゃんこ","points":30,"description":"黒猫・白猫・ハチワレ・長毛猫だけ","group":[2,3,5,13]},{"name":"ブルーにゃんこ","points":30,"description":"グレー・ブルー・サバトラ・サバ白だけ","group":[0,7,8,14]},{"name":"模様にゃんこ","points":30,"description":"三毛猫・シャム・サビ猫だけ","group":[4,10,11]},{"name":"なかよしにゃんこ","points":10,"description":"同じ猫2枚の頭＋同じ猫3枚組×3"}];
  function role(hand,melds=[]){
   if(melds.length>3||hand.length+melds.length*3!==HAND)return null;
   if(melds.some(m=>m.tiles.length!==3||m.tiles[0]===WILD||!m.tiles.every(x=>x===m.tiles[0])))return null;
