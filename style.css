@@ -24,3 +24,10 @@
 #hand .tile small{font-size:9px}
 }
 @media(max-height:550px) and (orientation:landscape){#hand{max-width:580px;grid-template-columns:repeat(11,minmax(0,1fr))}#hand .tile small{font-size:8px}}
+
+/* Nyanjara sprite, fallback SVGs remain visible until the image loads. */
+.cat-art{display:block;width:100%;aspect-ratio:1;background-size:400% 400%;background-repeat:no-repeat;border-radius:4px;overflow:hidden}
+.cat-sheet-ready .cat-art{background-image:url("./nyanjara-tiles.webp?v=04")}.cat-sheet-ready .cat-art img{visibility:hidden}
+.tile small{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:480px) and (orientation:portrait){#hand .cat-art{max-width:40px}}
+@media(max-height:550px) and (orientation:landscape){#hand .cat-art{max-width:38px}}
