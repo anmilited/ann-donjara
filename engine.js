@@ -44,7 +44,7 @@ export const E = (function engine(){
   s.phase="end";s.deadline=0;s.result={winner:id,from:from||"",name:r.name,points:r.points,bonus,hand:[...hand,...s.melds[id].flatMap(m=>m.tiles)]};s.claim=null;s.log=s.players.find(p=>p.id===id).name+" が"+(from?"ロン！":"ツモ！");event(s,from?"ron":"tsumo",id);return true;
  }
  function advance(s,now){s.turn=(s.turn+1)%s.players.length;draw(s,now)}
- function canPon(s,id,tile){return tile!==WILD&&!s.ready[id]&&s.melds[id].length<3&&s.hands[id].filter(x=>x===tile).length>=2}
+ function canPon(s,id,tile){return s.settings.pon!==false&&tile!==WILD&&!s.ready[id]&&s.melds[id].length<3&&s.hands[id].filter(x=>x===tile).length>=2}
  function pon(s,id,c,now){
   const hand=s.hands[id];for(let i=0;i<2;i++)hand.splice(hand.indexOf(c.tile),1);
   s.rivers[c.from].pop();s.melds[id].push({tiles:[c.tile,c.tile,c.tile],from:c.from});s.turn=s.players.findIndex(p=>p.id===id);s.claim=null;s.phase="turn";s.afterPon=true;s.deadline=s.settings.seconds?now+s.settings.seconds*1000:0;s.log=s.players[s.turn].name+" がポン！ 牌を1枚捨ててね";event(s,"pon",id);event(s,"turn",id);
@@ -53,14 +53,14 @@ export const E = (function engine(){
   const c=s.claim;if(!c)return false;
   if(c.eligible.some(id=>!c.answers[id])&&now<s.deadline)return false;
   const winner=c.eligible.find(id=>c.answers[id]==="ron");
-  const caller=c.eligible.find(id=>c.answers[id]==="pon");
+  const caller=s.settings.pon!==false?c.eligible.find(id=>c.answers[id]==="pon"&&canPon(s,id,c.tile)):null;
   if(winner)finish(s,winner,c.from,[...s.hands[winner],c.tile]);else if(caller)pon(s,caller,c,now);else advance(s,now);return true;
  }
  function move(s,id,cmd,now=Date.now()){
   if(!cmd||cmd.seq!==s.seq)return false;
   if(s.phase==="claim"){
    const c=s.claim;
-   if(now>=s.deadline||!c.eligible.includes(id)||c.answers[id]||!(cmd.type==="pass"||cmd.type==="ron"&&c.ron.includes(id)||cmd.type==="pon"&&c.pon.includes(id)))return false;
+   if(now>=s.deadline||!c.eligible.includes(id)||c.answers[id]||!(cmd.type==="pass"||cmd.type==="ron"&&c.ron.includes(id)||cmd.type==="pon"&&c.pon.includes(id)&&canPon(s,id,c.tile)))return false;
    c.answers[id]=cmd.type;
    if(c.eligible.every(x=>c.answers[x])){s.events=[];resolve(s,now);s.seq++}
    return true;
@@ -76,10 +76,10 @@ export const E = (function engine(){
   const tile=h[cmd.index];s.hands[id]=after.sort((a,b)=>a-b);s.rivers[id].push(tile);s.afterPon=false;event(s,"discard",id);
   const eligible=[],ron=[],ponIds=[];
   for(let i=1;i<s.players.length;i++){const p=s.players[(s.turn+i)%s.players.length],r=!!role([...s.hands[p.id],tile],s.melds[p.id]),q=canPon(s,p.id,tile);if(r)ron.push(p.id);if(q)ponIds.push(p.id);if(r||q)eligible.push(p.id)}
-  if(eligible.length){s.phase="claim";s.claim={from:id,tile,eligible,ron,pon:ponIds,answers:{}};for(const p of s.players)if(p.cpu&&eligible.includes(p.id))s.claim.answers[p.id]=ron.includes(p.id)?"ron":cpuPon(s,p.id,tile)?"pon":"pass";s.deadline=now+12000;s.log="ロン・ポン確認中";resolve(s,now)}else advance(s,now);
+  if(eligible.length){s.phase="claim";s.claim={from:id,tile,eligible,ron,pon:ponIds,answers:{}};for(const p of s.players)if(p.cpu&&eligible.includes(p.id))s.claim.answers[p.id]=ron.includes(p.id)?"ron":cpuPon(s,p.id,tile)?"pon":"pass";s.deadline=now+12000;s.log=s.settings.pon===false?"ロン確認中":"ロン・ポン確認中";resolve(s,now)}else advance(s,now);
   s.seq++;return true;
  }
- function cpuPon(s,id,tile){const h=s.hands[id],count=h.filter(x=>x===tile).length;if(count!==2)return false;const other=h.filter(x=>x!==tile&&x!==WILD);return other.some(x=>other.filter(y=>y===x).length%3===2)||h.includes(WILD)}
+ function cpuPon(s,id,tile){if(!canPon(s,id,tile))return false;const h=s.hands[id],count=h.filter(x=>x===tile).length;if(count!==2)return false;const other=h.filter(x=>x!==tile&&x!==WILD);return other.some(x=>other.filter(y=>y===x).length%3===2)||h.includes(WILD)}
  function tick(s,now=Date.now()){
   if(s.phase==="claim"&&now>=s.deadline){s.events=[];resolve(s,now);s.seq++;return true}
   if(s.phase!=="turn")return false;const p=s.players[s.turn],h=s.hands[p.id];
@@ -89,6 +89,6 @@ export const E = (function engine(){
   return move(s,p.id,{seq:s.seq,type:"discard",index},now);
  }
  function publicView(s){return {players:s.players,settings:s.settings,round:s.round,seq:s.seq,turn:s.turn,phase:s.phase,rivers:s.rivers,melds:s.melds,ready:s.ready,scores:s.scores,remaining:s.pile.length,deadline:s.deadline,claim:s.claim?{from:s.claim.from,tile:s.claim.tile}:null,result:s.result,log:s.log,events:s.events,afterPon:s.afterPon}}
- function privateView(s,id){const c=s.phase==="claim"?s.claim:null,open=c&&!c.answers[id];return {seq:s.seq,hand:s.hands[id],canRon:!!(open&&c.ron.includes(id)),canPon:!!(open&&c.pon.includes(id))}}
+ function privateView(s,id){const c=s.phase==="claim"?s.claim:null,open=c&&!c.answers[id];return {seq:s.seq,hand:s.hands[id],canRon:!!(open&&c.ron.includes(id)),canPon:!!(s.settings.pon!==false&&open&&c.pon.includes(id))}}
  return {animals,roles,role,waits,deck,start,move,tick,publicView,privateView,WILD,HAND,BASE};
 })();
