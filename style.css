@@ -8,3 +8,19 @@
 .meld{display:flex;align-items:center;gap:2px;padding:3px;border:1px solid #d9ac4c;border-radius:6px;background:#fff0bf;color:#59401c;margin-top:3px;width:max-content;max-width:100%}
 .meld-tag{font-size:10px;font-weight:bold}.meld .tile{width:29px;padding:1px}.meld .tile small{display:none}
 @media(max-height:550px) and (orientation:landscape){#ownMelds .meld .tile{width:24px}#claimNotice{padding:2px}}
+
+/* v0.3: eleven-tile layout */
+#hand{grid-template-columns:repeat(11,minmax(0,1fr));max-width:820px}
+#hand .tile.drawn{border-color:#d6a039;box-shadow:0 0 0 1px #e5c260}
+#hand .tile small{white-space:nowrap;max-width:100%;font-size:clamp(8px,1.5vw,10px)}
+#result .tile{width:clamp(28px,6vw,48px);margin:2px}
+#result .tile small{display:none}
+.rule-intro{font-size:13px;color:#45665a;margin:0}
+.river .meld{flex-wrap:wrap}
+@media(max-width:480px) and (orientation:portrait){
+#hand{grid-template-columns:repeat(6,minmax(0,1fr));max-width:350px;gap:4px}
+#hand .tile{max-height:60px;padding:2px}
+#hand .tile img{max-height:40px;object-fit:contain}
+#hand .tile small{font-size:9px}
+}
+@media(max-height:550px) and (orientation:landscape){#hand{max-width:580px;grid-template-columns:repeat(11,minmax(0,1fr))}#hand .tile small{font-size:8px}}
