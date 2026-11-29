@@ -10,16 +10,70 @@ const safe=fn=>async()=>{try{$("error").textContent="";await fn()}catch(e){error
 const path=(p="")=>ref(db,"rooms/"+room+(p?"/"+p:""));
 function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 function tile(i,click){const e=el(click?"button":"span",null,"tile");const img=el("img");img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(tiles[i].svg);img.alt=E.animals[i];e.append(img,el("small",E.animals[i]));if(click)e.onclick=click;return e}
-// Short original synthesized game sounds; no external audio files.
+// Tスタ sound effects with original synthesized fallback.
 let audio=null,muted=localStorage.getItem("donjara-muted")==="1";
 function unlock(){if(muted)return;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;audio ||= new C();if(audio.state!=="running")audio.resume().catch(()=>{});}catch{}}
 document.addEventListener("pointerdown",unlock,{passive:true});document.addEventListener("keydown",unlock);
 function tone(freq,start,duration,volume,kind="sine"){const o=audio.createOscillator(),g=audio.createGain();o.type=kind;o.frequency.setValueAtTime(freq,start);g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(volume,start+.008);g.gain.exponentialRampToValueAtTime(.0001,start+duration);o.connect(g).connect(audio.destination);o.start(start);o.stop(start+duration+.02)}
-function sound(type,own=false,delay=0){if(muted||!audio||audio.state!=="running")return;const t=audio.currentTime+.025+delay;
+function synthSound(type,own=false,delay=0){if(muted||!audio||audio.state!=="running")return;const t=audio.currentTime+.025+delay;
  const patterns={turn:own?[[784,0,.11,.075],[1047,.12,.18,.075]]:[[523,0,.09,.035]],discard:[[170,0,.055,.10,"triangle"],[650,.025,.035,.035,"triangle"]],riichi:[[660,0,.10,.08],[880,.11,.17,.08]],pon:[[440,0,.09,.085,"triangle"],[660,.09,.14,.08,"triangle"]],ron:[[523,0,.15,.095],[784,.12,.15,.095],[1047,.24,.32,.10]],tsumo:[[659,0,.13,.085],[880,.11,.13,.085],[1318,.22,.32,.09]],draw:[[392,0,.15,.045],[294,.16,.25,.045]],offer:[[880,0,.1,.055],[880,.14,.1,.055]]};
  for(const [f,d,len,v,k] of patterns[type]||[])tone(f,t+d,len,v,k)}
+
+const audioBase="https://tnosite.com/wp-content/uploads/";
+const asset=(dir,file)=>audioBase+dir+"/"+encodeURIComponent(file)+".mp3";
+const samples={
+ discard:[1,2,3,4].map(i=>asset("2024/12","牌を置く_その"+["１","２","３","４"][i-1])),
+ tile:[asset("2024/12","牌を置く_その１")],
+ shuffle:[asset("2026/01","麻雀牌をまぜる_1")],
+ score:[asset("2024/12","点棒_その１")],
+ pon:[asset("2024/12","ポン")],riichi:[asset("2024/12","リーチ")],
+ ron:[asset("2024/12","ロン")],tsumo:[asset("2024/12","ツモ")]
+};
+const media=new Map(),buffers=new Map(),loading=new Map(),scheduled=new Set(),activeSources=new Set();
+let soundEpoch=0,lastDiscard=-1,primed=false;
+function getMedia(url){if(!media.has(url)){const a=new Audio();a.preload="auto";a.src=url;media.set(url,a)}return media.get(url)}
+function loadSample(url){
+ if(!audio||loading.has(url))return;
+ // A decoded WebAudio buffer allows asynchronous playback on mobile when CORS is available.
+ const promise=fetch(url,{mode:"cors",credentials:"omit"}).then(r=>{if(!r.ok)throw Error("audio HTTP "+r.status);return r.arrayBuffer()}).then(b=>audio.decodeAudioData(b)).then(b=>buffers.set(url,b)).catch(()=>{});
+ loading.set(url,promise);
+}
+function primeSamples(){
+ if(primed||muted)return;primed=true;
+ for(const url of new Set(Object.values(samples).flat())){getMedia(url);loadSample(url)}
+}
+function cancelSounds(){
+ soundEpoch++;for(const t of scheduled)clearTimeout(t);scheduled.clear();
+ for(const a of media.values()){a.pause();try{a.currentTime=0}catch{}}
+ for(const s of activeSources){try{s.stop()}catch{}}activeSources.clear();
+}
+function later(fn,delay){const epoch=soundEpoch;const id=setTimeout(()=>{scheduled.delete(id);if(!muted&&epoch===soundEpoch)fn()},Math.max(0,delay)*1000);scheduled.add(id)}
+function sample(type,own=false){
+ const list=samples[type];if(!list){synthSound(type,own);return}
+ let i=0;if(type==="discard"){i=(lastDiscard+1+Math.floor(Math.random()*(list.length-1)))%list.length;lastDiscard=i}
+ const url=list[i],gain=["ron","tsumo","pon","riichi"].includes(type)?.70:type==="shuffle"?.32:type==="score"?.40:.44;
+ const fallback=()=>synthSound(type==="tile"?"discard":type==="shuffle"?"turn":type==="score"?"offer":type,own);
+ try{
+  const buffer=buffers.get(url);
+  if(buffer&&audio?.state==="running"){
+   const s=audio.createBufferSource(),g=audio.createGain();s.buffer=buffer;g.gain.value=gain;s.connect(g).connect(audio.destination);activeSources.add(s);s.onended=()=>activeSources.delete(s);s.start();return
+  }
+  const a=getMedia(url);if(a.error||a.readyState<2){fallback();return}
+  a.pause();a.currentTime=0;a.volume=gain;
+  const epoch=soundEpoch;
+  a.play().then(()=>{if(muted||epoch!==soundEpoch)a.pause()}).catch(()=>{if(!muted&&epoch===soundEpoch)fallback()});
+ }catch{fallback()}
+}
+function sound(type,own=false,delay=0){
+ if(muted)return;
+ later(()=>{
+  if(type==="turn"){if(own)synthSound("turn",true);else sample("tile");return}
+  sample(type,own)
+ },delay);
+}
+
 function soundLabel(){$("sound").textContent=muted?"音 OFF":"音 ON";$("sound").setAttribute("aria-pressed",String(!muted))}
-$("sound").onclick=()=>{muted=!muted;localStorage.setItem("donjara-muted",muted?"1":"0");soundLabel();if(!muted){unlock();if(audio)audio.resume().then(()=>sound("turn",true)).catch(()=>{})}};
+$("sound").onclick=()=>{muted=!muted;localStorage.setItem("donjara-muted",muted?"1":"0");soundLabel();if(muted){cancelSounds();if(audio)audio.suspend().catch(()=>{})}else{unlock();primeSamples();if(audio)audio.resume().then(()=>sound("turn",true)).catch(()=>{})}};
 soundLabel();
 function name(){const n=$("name").value.trim();if(!n)throw Error("ニックネームを入力してね");localStorage.setItem("donjara-name",n);return n}
 function watch(p,fn){unsubs.push(onValue(path(p),s=>fn(s.val()),error))}
@@ -45,11 +99,17 @@ function renderInfo(){if(!view)return;$("info").textContent="第"+view.round+"/"
 function hydrate(s){if(!s)return null;s.pile=Object.values(s.pile||{});s.players=Object.values(s.players||{});s.hands=s.hands||{};s.rivers=s.rivers||{};s.ready=s.ready||{};s.melds=s.melds||{};s.events=Object.values(s.events||{});for(const p of s.players){s.hands[p.id]=Object.values(s.hands[p.id]||{});s.rivers[p.id]=Object.values(s.rivers[p.id]||{});s.melds[p.id]=Object.values(s.melds[p.id]||{}).map(m=>({...m,tiles:Object.values(m.tiles||{})}))}if(s.claim){s.claim.eligible=Object.values(s.claim.eligible||{});s.claim.answers=s.claim.answers||{};s.claim.ron=Object.values(s.claim.ron||{});s.claim.pon=Object.values(s.claim.pon||{})}return s}
 async function publish(){const data={secret:state,public:E.publicView(state)};for(const p of state.players)if(!p.cpu)data["private/"+p.id]=E.privateView(state,p.id);await update(path(),data)}
 async function process(){if(!host||!state||busy)return;busy=true;try{let changed=false;for(const [id,c] of Object.entries(commands||{})){if(c.seq===state.seq&&E.move(state,id,c)){changed=true;break}}if(!changed){const p=state.players[state.turn];if(state.phase!=="turn"||!p.cpu||Date.now()-(state.lastMove||0)>900)changed=E.tick(state)}if(changed){state.lastMove=Date.now();await publish()}}catch(e){error(e);state=hydrate((await get(path("secret"))).val())}finally{busy=false}}
-async function enter(code,n,create=false){room=code;const root=path();if(create){await set(root,{meta:{host:uid,version:3,settings:settings(),createdAt:serverTimestamp()},members:{[uid]:{name:n,spectator:false}}})}else{const m=(await get(path("meta"))).val();if(!m)throw Error("部屋が見つかりません");if(m.version!==3)throw Error("旧バージョンの部屋です。新しい部屋を作ってね");const old=(await get(path("members/"+uid))).val();if(!old){const current=(await get(path("members"))).val()||{},started=(await get(path("public"))).exists();await set(path("members/"+uid),{name:n,spectator:started||Object.values(current).filter(x=>!x.spectator).length>=m.settings.size})}}
-meta=(await get(path("meta"))).val();host=meta.host===uid;view=null;priv=null;state=null;selected=-1;pendingClaim=null;commands={};$("entry").hidden=true;$("room").hidden=false;$("roomCode").textContent="部屋 "+room;const u=new URL(location.href);u.searchParams.set("room",room);history.replaceState(null,"",u);watch("members",v=>{members=v||{};render()});watch("public",v=>{if(view?.seq!==v?.seq){selected=-1;pendingClaim=null;if(v)Object.values(v.events||{}).forEach((e,i)=>sound(e.type,e.id===uid,i*.22))}view=v;if(view){view.players=Object.values(view.players||{});view.ready=view.ready||{};}render()});watch("private/"+uid,v=>{if(v&&(v.canPon||v.canRon)&&v.seq!==priv?.seq)sound("offer");priv=v;render()});if(host){state=hydrate((await get(path("secret"))).val());watch("commands",v=>{commands=v||{}})}timer=setInterval(()=>{renderInfo();process()},500);render()}
+async function enter(code,n,create=false){primeSamples();room=code;const root=path();if(create){await set(root,{meta:{host:uid,version:3,settings:settings(),createdAt:serverTimestamp()},members:{[uid]:{name:n,spectator:false}}})}else{const m=(await get(path("meta"))).val();if(!m)throw Error("部屋が見つかりません");if(m.version!==3)throw Error("旧バージョンの部屋です。新しい部屋を作ってね");const old=(await get(path("members/"+uid))).val();if(!old){const current=(await get(path("members"))).val()||{},started=(await get(path("public"))).exists();await set(path("members/"+uid),{name:n,spectator:started||Object.values(current).filter(x=>!x.spectator).length>=m.settings.size})}}
+meta=(await get(path("meta"))).val();host=meta.host===uid;view=null;priv=null;state=null;selected=-1;pendingClaim=null;commands={};$("entry").hidden=true;$("room").hidden=false;$("roomCode").textContent="部屋 "+room;const u=new URL(location.href);u.searchParams.set("room",room);history.replaceState(null,"",u);watch("members",v=>{members=v||{};render()});watch("public",v=>{if(view?.seq!==v?.seq){selected=-1;pendingClaim=null;if(v){
+ const events=Object.values(v.events||{}),fresh=(!view||view.phase==="end")&&v.phase==="turn"&&events.length===1&&events[0].type==="turn"&&v.remaining===E.deck(Object.values(v.players||{}).length).length-E.BASE*Object.values(v.players||{}).length-1;
+ if(fresh)sound("shuffle");
+ let offset=fresh?.65:0;
+ for(const e of events){sound(e.type,e.id===uid,offset);offset+=["pon","riichi","ron","tsumo"].includes(e.type)?.55:.17}
+ if(v.phase==="end"&&v.result?.winner)sound("score",false,offset+.15)
+ }}view=v;if(view){view.players=Object.values(view.players||{});view.ready=view.ready||{};}render()});watch("private/"+uid,v=>{if(v&&(v.canPon||v.canRon)&&v.seq!==priv?.seq)sound("offer");priv=v;render()});if(host){state=hydrate((await get(path("secret"))).val());watch("commands",v=>{commands=v||{}})}timer=setInterval(()=>{renderInfo();process()},500);render()}
 async function begin(next=false){if(!host||busy)return;busy=true;try{let ps=next?state.players:Object.entries(members).filter(([,m])=>!m.spectator).slice(0,meta.settings.size).map(([id,m])=>({id,name:m.name,cpu:false}));if(!next&&meta.settings.cpu)while(ps.length<meta.settings.size)ps.push({id:"cpu"+ps.length,name:"CPU "+(ps.length+1),cpu:true});if(ps.length<2)throw Error("2人以上必要です");const old=next&&state.round<meta.settings.rounds?state:null;const seq=state?.seq||0;state=E.start(ps,meta.settings,old);state.seq=Math.max(seq+1,state.seq);await publish()}finally{busy=false}}
 async function send(type){if(!view)return;const seq=view.seq,isClaim=["pon","ron","pass"].includes(type);if(isClaim){if(pendingClaim===seq)return;pendingClaim=seq;render()}try{await set(path("commands/"+uid),{type,index:selected,seq})}catch(e){if(pendingClaim===seq)pendingClaim=null;render();throw e}}
-function leave(){clearInterval(timer);unsubs.forEach(f=>f());unsubs=[];if(!view&&!host)set(path("members/"+uid),null).catch(error);room=null;meta=null;view=null;priv=null;state=null;host=false;$("entry").hidden=false;$("room").hidden=true;const u=new URL(location.href);u.searchParams.delete("room");history.replaceState(null,"",u)}
+function leave(){cancelSounds();clearInterval(timer);unsubs.forEach(f=>f());unsubs=[];if(!view&&!host)set(path("members/"+uid),null).catch(error);room=null;meta=null;view=null;priv=null;state=null;host=false;$("entry").hidden=false;$("room").hidden=true;const u=new URL(location.href);u.searchParams.delete("room");history.replaceState(null,"",u)}
 for(let i=2;i<=8;i++)$("size").append(new Option(i+"人",i,i===4,i===4));$("name").value=localStorage.getItem("donjara-name")||"";$("code").value=new URL(location.href).searchParams.get("room")||"";for(const r of E.roles)$("roles").append(el("p",r.name+"："+r.points+"点 ／ "+r.description));$("roles").append(el("p","完全自力：ポンせずツモで上がると +10点。全役に頭2枚＋3枚組×3が必要です。"));
 $("create").disabled=$("join").disabled=true;$("create").onclick=safe(()=>enter(crypto.randomUUID().replaceAll("-","").slice(0,16),name(),true));$("join").onclick=safe(()=>{const c=$("code").value.trim();if(!/^[a-f0-9]{16}$/.test(c))throw Error("部屋コードを確認してね");return enter(c,name())});$("start").onclick=safe(()=>begin());$("next").onclick=safe(()=>begin(true));$("leave").onclick=leave;$("share").onclick=safe(async()=>{await navigator.clipboard.writeText(location.href);$("share").textContent="コピー済み！"});for(const t of ["discard","riichi","tsumo","ron","pon","pass"])$(t).onclick=safe(()=>send(t));
 try{uid=(await signInAnonymously(auth)).user.uid;$("status").textContent="接続済み";$("create").disabled=$("join").disabled=false}catch(e){$("status").textContent="接続失敗";error(e);$("create").disabled=$("join").disabled=true}
