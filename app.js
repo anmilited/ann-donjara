@@ -1,3 +1,4 @@
+import {createGameProfiles} from './cloud-profile-preview.mjs';
 import {initializeApp} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import {getDatabase,ref,set,get,update,onValue,runTransaction,serverTimestamp,onDisconnect} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
@@ -7,7 +8,7 @@ import {E} from "./engine.js?v=12";import {tiles} from "./tiles.js?v=04";
 const app=initializeApp({apiKey:"AIzaSyA-oO5UPEsZ42XEBNId-aBWpWr53anAoXI",authDomain:"ann-donjara.firebaseapp.com",databaseURL:"https://ann-donjara-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"ann-donjara",appId:"1:520246004216:web:c4f50425f8588d8a612e0d"});
 const auth=getAuth(app),db=getDatabase(app),$=id=>document.getElementById(id);
 let uid,room,meta,members={},view,priv,state,selected=-1,unsubs=[],busy=false,timer,host=false,commands={},pendingClaim=null;
-const portalLink=createRankingLink({loadSDK:()=>import("https://anmilited.github.io/nyan-portal/portal-sdk.js"),storage:localStorage,onProfile:(p,mode)=>{const input=$("name");if(p){input.value=p.nickname;input.readOnly=true;$("portalState").textContent="共通ID連携済み： "+p.nickname}else{if(input.readOnly)input.value=localStorage.getItem("donjara-name")||"";input.readOnly=false;$("portalState").textContent=mode==="error"?"ポータル接続未確認（ゲストで遊べます）":"ゲストプレイ（ランキング対象外）"}liveProfileChanged(p,mode)},onStatus:s=>{const e=$("portalResult");if(e)e.textContent=s}});
+const portalLink=createRankingLink({loadSDK:()=>import("https://anmilited.github.io/nyan-portal/portal-sdk.js"),storage:localStorage,onProfile:(p,mode)=>{const input=$("name");if(p){input.value=p.nickname;input.readOnly=true;$("portalState").textContent="共通ID連携済み： "+p.nickname}else{if(input.readOnly)input.value=localStorage.getItem("donjara-name")||"";input.readOnly=false;$("portalState").textContent=mode==="error"?"ポータル接続未確認（ゲストで遊べます）":"ゲストプレイ（ランキング対象外）"}liveProfileChanged(p,mode);if(cloud&&(p||mode==='guest')){cloud.bind(p?.uid||null);if(!p){muted=localStorage.getItem('donjara-muted')==='1';soundLabel()}}},onStatus:s=>{const e=$("portalResult");if(e)e.textContent=s}});
 
 let liveConsent=false,liveConsentReady=false,liveConsentOwner=null,liveScope=0,liveStatus="off",liveHeartbeat=0,liveConnected=false;
 const liveBindingKey=id=>"nyanjara.live.owner."+id;
@@ -160,7 +161,8 @@ function sound(type,own=false,delay=0){
 }
 
 function soundLabel(){$("sound").textContent=muted?"音 OFF":"音 ON";$("sound").setAttribute("aria-pressed",String(!muted))}
-$("sound").onclick=()=>{muted=!muted;localStorage.setItem("donjara-muted",muted?"1":"0");soundLabel();if(muted){cancelSounds();if(audio)audio.suspend().catch(()=>{})}else{unlock();primeSamples();if(audio)audio.resume().then(()=>sound("turn",true)).catch(()=>{})}};
+const cloud=createGameProfiles({game:"jara",anchor:$("portalState").parentElement,apply:(slot,v,owner)=>{if(owner&&slot==="settings"&&!room){muted=v.muted;soundLabel();if(muted){cancelSounds();if(audio)audio.suspend().catch(()=>{})}}}});
+$("sound").onclick=()=>{muted=!muted;if(cloud&&portalLink.profile){if(!cloud.set("settings",portalLink.profile.uid,{muted}))$("portalState").textContent="音設定の保存に失敗"}else localStorage.setItem("donjara-muted",muted?"1":"0");soundLabel();if(muted){cancelSounds();if(audio)audio.suspend().catch(()=>{})}else{unlock();primeSamples();if(audio)audio.resume().then(()=>sound("turn",true)).catch(()=>{})}};
 soundLabel();
 function name(){const n=$("name").value.trim();if(!n)throw Error("ニックネームを入力してね");if(!portalLink.profile)localStorage.setItem("donjara-name",n);return n}
 function watch(p,fn){unsubs.push(onValue(path(p),s=>fn(s.val()),error))}
@@ -240,4 +242,5 @@ $("create").disabled=$("join").disabled=true;async function refreshBeforeJoin(){
 $("create").onclick=safe(async()=>{await refreshBeforeJoin();return enter(crypto.randomUUID().replaceAll("-","").slice(0,16),name(),true)});$("join").onclick=safe(async()=>{await refreshBeforeJoin();const c=$("code").value.trim();if(!/^[a-f0-9]{16}$/.test(c))throw Error("部屋コードを確認してね");return enter(c,name())});$("start").onclick=safe(async()=>{await refreshBeforeJoin();return begin()});$("next").onclick=safe(async()=>{if(view?.round===view?.settings.rounds)await refreshBeforeJoin();return begin(true)});$("leave").onclick=leave;$("share").onclick=safe(async()=>{await navigator.clipboard.writeText(location.href);$("share").textContent="コピー済み！"});for(const t of ["discard","riichi","tsumo","ron","pon","pass"])$(t).onclick=safe(()=>send(t));
 try{uid=(await signInAnonymously(auth)).user.uid;$("status").textContent="接続済み";$("create").disabled=$("join").disabled=false}catch(e){$("status").textContent="接続失敗";error(e);$("create").disabled=$("join").disabled=true}
 
+if(cloud)window.addEventListener("online",()=>cloud.sync(true));
 void portalLink.refresh();window.addEventListener("focus",()=>void portalLink.refresh());window.addEventListener("pageshow",()=>void portalLink.refresh());window.addEventListener("online",()=>void portalLink.refresh());document.addEventListener("visibilitychange",()=>{if(!document.hidden)void portalLink.refresh()});setInterval(()=>void portalLink.drain(),30000);
