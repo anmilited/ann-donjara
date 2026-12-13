@@ -134,7 +134,7 @@ $("result").replaceChildren();if(view.result){$("result").append(el("div",view.r
  const waits=hand.length+melds.length*3===10?E.waits(hand,melds):valid?E.waits(hand.filter((_,i)=>i!==selected),melds):[]
  const hint=$("waits")
  hint.replaceChildren()
- if(waits.length&&view.phase!=="end"&&!available){
+ if(waits.length&&view.phase!=="end"&&!claim){
   hint.append(valid?"捨てた後の待ち":"待ち牌",...waits.map(i=>tile(i)))
  }
  $("handHint").textContent=valid?E.animals[hand[selected]]+" を選択中":$("handHint").textContent

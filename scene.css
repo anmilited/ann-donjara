@@ -235,3 +235,19 @@ body.playing #table.finished~#controls #hand{pointer-events:none}
  body.playing #sound{width:50px}
  body.playing nav{right:calc(var(--gap) + 54px)}
 }
+/* Claims replace the hand hint. Keep the river and countdown visible. */
+body.playing #controls:has(#claimNotice:not([hidden])) .hand-heading{display:none}
+body.playing #controls #claimNotice:not([hidden]){
+  left:auto;right:9%;top:70%;transform:translateY(-50%);max-width:22%;
+  font-size:clamp(10px,1vw,18px);padding:.3em .6em;white-space:normal;text-align:center;line-height:1.12
+}
+body.playing #controls #waits:not(:empty){
+ top:53%;max-width:29%;font-size:clamp(10px,1.05vw,18px);padding:.35em .6em
+}
+body.playing #table:has(+ #controls #waits:not(:empty)):not(.crowd) #info{visibility:hidden}
+body.playing #table.crowd~#controls #waits:not(:empty){top:15%;max-width:64%}
+@media(max-aspect-ratio:1/1){
+ body.playing #controls #claimNotice:not([hidden]){right:3%;max-width:50%;top:67%;font-size:clamp(11px,3vw,17px)}
+ body.playing #controls #waits:not(:empty){top:45.7%;max-width:32%;display:grid;grid-auto-flow:column;grid-template-rows:auto auto;justify-items:center;border-radius:12px}
+ body.playing #controls #waits .tile{grid-row:2;width:clamp(24px,7vw,35px)}
+}
