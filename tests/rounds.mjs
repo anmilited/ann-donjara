@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {E} from '../engine.js'
+import {E} from '../public/engine.js'
 import {makePublicFrame,validFrame} from '../spectate-link.js'
 
 for(let n=2;n<=8;n++){
