@@ -1,10 +1,10 @@
 import {validFrame} from "./spectate-link.js?v=16";
 import {tiles} from "./tiles.js?v=04";
-const portalUrl="https://anmilited.github.io/nyan-portal/";
+const portalUrl="./";
 const main=document.querySelector("main"),make=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
 document.body.classList.add("watching");
 document.getElementById("sound").hidden=true;document.getElementById("status").textContent="観戦専用";
-const screen=make("section",null,"spectate-screen"),bar=make("div",null,"spectate-bar"),title=make("strong","にゃんこ観戦席"),back=make("a","観戦広場へ戻る","spectate-back");back.href=portalUrl;
+const screen=make("section",null,"spectate-screen"),bar=make("div",null,"spectate-bar"),title=make("strong","にゃんこ観戦席"),back=make("a","試遊版へ戻る","spectate-back");back.href=portalUrl;
 bar.append(title,back);const status=make("p","観戦を準備中…","spectate-status");status.setAttribute("role","status");
 const table=make("div",null,"spectate-table"),info=make("div",null,"spectate-info"),rivers=make("div",null,"spectate-rivers");table.append(info,rivers);table.hidden=true;
 const hint=make("p","公開された捨て牌・ポン・点数をリアルタイム表示。手牌は非公開です。","spectate-hint");screen.append(bar,status,table,hint);main.replaceChildren(screen);
@@ -36,7 +36,7 @@ function show(s){
 async function start(){
  const e=++epoch;
  try{
-  const live=await import("https://anmilited.github.io/nyan-portal/spectate-sdk.js");
+  const live=await import("./cafe.js");
   if(disposed||e!==epoch)return;
   const link=live.parseWatchLink();
   if(!link){show("unavailable");return}

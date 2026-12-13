@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 250">
+<defs>
+<linearGradient id="p" x2="0" y2="1"><stop stop-color="#ffa7ae"/><stop offset="1" stop-color="#ed4976"/></linearGradient>
+<path id="cat" d="M126 115Q119 1 150 28L202 60Q235 52 273 60L330 25Q360 14 348 111C429 255 58 259 126 115Z"/>
+<clipPath id="mask"><use href="#cat"/></clipPath>
+<g id="disc" stroke="#593344" stroke-width="5"><circle r="64" fill="#453351"/><circle r="53" fill="none" stroke="#74597a"/><circle r="43" fill="none" stroke="#74597a"/><circle r="27" fill="#ffb444"/><circle r="7" fill="#fff6e1"/></g>
+<path id="star" d="M0-22Q2-3 18 0Q2 2 0 22Q-2 2-18 0Q-2-2 0-22" fill="#ffcf42" stroke="#fff6e5" stroke-width="4"/>
+</defs>
+<use href="#disc" x="93" y="162"/><use href="#disc" x="385" y="162"/>
+<g stroke="#583249" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M114 147C98 -28 380 -32 365 147" stroke-width="26" fill="none"/><path d="M114 147C98 -28 380 -32 365 147" stroke-width="14" stroke="#fc8097" fill="none"/>
+<use href="#cat" fill="#fff7e7"/>
+<g clip-path="url(#mask)" stroke="none">
+<path fill="#ffb853" d="M111 155Q207 142 233 32H100Z"/>
+<path fill="#65516a" d="M243 36Q272 148 368 147V0Z"/>
+<path fill="#ff95a3" d="M142 98L145 48L182 76M297 76L332 47L334 98"/>
+<ellipse cx="167" cy="161" rx="22" ry="11" fill="#ffb2b0"/><ellipse cx="310" cy="161" rx="22" ry="11" fill="#ffb2b0"/>
+</g>
+<use href="#cat" fill="none"/>
+<path d="M170 142q15-24 31 0m73 0q16-24 31 0" fill="none" stroke-width="9"/>
+<path d="M220 160Q239 212 255 160" fill="#f87885"/><path d="M211 153Q222 172 238 152Q252 172 263 153" fill="#fff7e7"/><path d="M233 144h10l-5 4Z"/>
+<rect x="91" y="105" width="41" height="76" rx="18" fill="url(#p)" transform="rotate(-12 110 145)"/><rect x="345" y="105" width="41" height="76" rx="18" fill="url(#p)" transform="rotate(12 365 145)"/>
+<path d="M68 199H412Q435 199 425 223L416 236H64L55 223Q45 199 68 199Z" fill="#6d4c79"/>
+<path d="M220 218h34m16 0h12m-90 0h12" stroke="#7ce5ca"/>
+<path d="M126 201q25-48 64-6q16 30-38 24Q120 218 126 201M288 201q22-48 64-6q16 30-38 24Q282 218 288 201" fill="#fff7e7"/>
+<path d="M145 217l1-11m17 12v-10m145 9v-11m17 12v-10" stroke-width="4"/>
+</g>
+<use href="#star" x="55" y="60"/><use href="#star" x="410" y="54"/><use href="#star" x="456" y="122"/>
+</svg>

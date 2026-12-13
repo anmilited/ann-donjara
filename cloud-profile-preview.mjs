@@ -102,13 +102,13 @@ export function restoreMigrationBackup({backup,game,uid,storage,legacyKeys,scope
 export function chooseMigrationBackup(input){
  const f=document.createElement('input');f.type='file';f.accept='application/json,.json';
  f.onchange=async()=>{try{const file=f.files?.[0];if(!file)return;if(file.size>48000000)throw Error('BACKUP_FILE_LIMIT');
- const backup=JSON.parse(await file.text());const portal=await import('https://anmilited.github.io/nyan-portal/portal-sdk.js');const player=await portal.getPortalPlayer();if(player?.uid!==input.uid)throw Error('BACKUP_OWNER_CHANGED');if(!confirm('同じ共通IDのバックアップを空いている端末保存領域に復元します。既存の記録は上書きしません。続けますか？'))return;
+ const backup=JSON.parse(await file.text());const portal=await import('./cafe.js');const player=await portal.getPortalPlayer();if(player?.uid!==input.uid)throw Error('BACKUP_OWNER_CHANGED');if(!confirm('同じ共通IDのバックアップを空いている端末保存領域に復元します。既存の記録は上書きしません。続けますか？'))return;
  const count=restoreMigrationBackup({...input,backup});alert(count+'件の端末データを復元しました。次回起動時にクラウドとの整合を確認します。');location.reload();
  }catch(e){alert('復元を停止しました。既存データは上書きしていません。 '+e.message)}};f.click();
 }
 
 function backupLegacyKeys(uid){return ['donjara-muted']}
-export function createGameProfiles({game,anchor,apply=()=>{},storage=localStorage,load=()=>import('https://anmilited.github.io/nyan-portal/cloud-save-sdk.js')}){
+export function createGameProfiles({game,anchor,apply=()=>{},storage=localStorage,load=()=>import('./cafe.js')}){
  const enabled=new URLSearchParams(location.search).get('cloud-sync-preview')==='1';
  if(!enabled)return null;
  const root=document.createElement('div');root.className='cloud-profile-preview';root.style.cssText='font-size:12px;padding:6px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center';
@@ -120,7 +120,7 @@ export function createGameProfiles({game,anchor,apply=()=>{},storage=localStorag
  const backup=button('移行前バックアップ',()=>{if(owner)downloadMigrationBackup({game,uid:owner,storage,legacyKeys:backupLegacyKeys(owner),scopedKeys:Object.keys(profiles).map(slot=>'nyan-cloud-profile-v1:'+game+':'+slot+':'+owner)})});const recover=button('バックアップ復元',()=>{if(owner)chooseMigrationBackup({game,uid:owner,storage,legacyKeys:backupLegacyKeys(owner),scopedKeys:Object.keys(profiles).map(slot=>'nyan-cloud-profile-v1:'+game+':'+slot+':'+owner)})});root.append(status,syncButton,migrate,remote,backup,recover);anchor.after(root);
  const states={},profiles={};
  let owner=null;
- const refreshLabel=()=>{const vals=Object.values(states);status.textContent=!owner?'クラウド同期：ゲスト':vals.includes('conflict')?'クラウド同期：競合あり（データ保持中）':vals.some(s=>['local_error','unavailable','auth_changed','offline'].includes(s))?'クラウド同期：未接続・端末保存':vals.some(s=>['pending','deferred','changed_retry','local'].includes(s))?'クラウド同期：確認・送信待ち':'クラウド同期：確認済み';syncButton.hidden=migrate.hidden=backup.hidden=recover.hidden=!owner;remote.hidden=!owner||!vals.includes('conflict')};
+ const refreshLabel=()=>{const vals=Object.values(states);status.textContent=!owner?'試遊同期：ゲスト':vals.includes('conflict')?'試遊同期：競合あり（データ保持中）':vals.some(s=>['local_error','unavailable','auth_changed','offline'].includes(s))?'試遊同期：未接続・端末保存':vals.some(s=>['pending','deferred','changed_retry','local'].includes(s))?'試遊同期：確認・送信待ち':'試遊同期：確認済み';syncButton.hidden=migrate.hidden=backup.hidden=recover.hidden=!owner;remote.hidden=!owner||!vals.includes('conflict')};
  const getLegacy=k=>{try{return storage.getItem(k)}catch{return null}};
  const safeScore=n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000000?n:0;
  const make=(slot,opt)=>createProfileSlot({game,slot,storage,load,...opt,onState:({uid,status,value})=>{if(uid!==owner)return;states[slot]=status;refreshLabel();apply(slot,value,uid,status)}});
@@ -132,7 +132,7 @@ export function createGameProfiles({game,anchor,apply=()=>{},storage=localStorag
  }
  function bind(uid){owner=uid||null;for(const p of Object.values(profiles))p.bind(owner);refreshLabel();if(owner)sync()}
  function sync(force=false){for(const p of Object.values(profiles))void p.sync({force})}
- function set(slot,uid,value){try{return profiles[slot].set(uid,value)}catch{status.textContent='クラウド同期：端末保存に失敗';return false}}
+ function set(slot,uid,value){try{return profiles[slot].set(uid,value)}catch{status.textContent='試遊同期：端末保存に失敗';return false}}
  refreshLabel();
  return {bind,sync,set,get:(slot,uid)=>profiles[slot].get(uid),get owner(){return owner}};
 }
