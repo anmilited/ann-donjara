@@ -48,7 +48,7 @@ async def cafe(request):
 @routes.get('/{file:.*}')
 async def static(request):
     name = request.match_info['file'] or 'index.html'
-    if not re.fullmatch(r'[\w-]+\.(js|html|mjs|css|webp|svg)',name):
+    if not re.fullmatch(r'[\w-]+\.(js|html|mjs|css|webp|svg|png)',name):
         raise web.HTTPNotFound()
     if not (root/name).is_file():
         raise web.HTTPNotFound()
@@ -57,4 +57,4 @@ async def static(request):
 
 app = web.Application()
 app.add_routes(routes)
-web.run_app(app,host='127.0.0.1',port=3030)
+web.run_app(app,host='127.0.0.1',port=3031)

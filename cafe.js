@@ -1,13 +1,13 @@
 // Only same-origin playtest traffic. Never load Firebase or the shared portal.
-const token=sessionStorage.cafe002 ||= Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('')
+const token=sessionStorage.diorama002 ||= Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('')
 const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))
 export const uid=Array.from(new Uint8Array(digest).slice(0,12),x=>x.toString(16).padStart(2,'0')).join('')
 export const storage={
- getItem:k=>localStorage.getItem('cafe002:'+k),
- setItem:(k,v)=>localStorage.setItem('cafe002:'+k,v),
- removeItem:k=>localStorage.removeItem('cafe002:'+k),
+ getItem:k=>localStorage.getItem('diorama002:'+k),
+ setItem:(k,v)=>localStorage.setItem('diorama002:'+k,v),
+ removeItem:k=>localStorage.removeItem('diorama002:'+k),
  get length(){return localStorage.length},
- key:i=>localStorage.key(i)?.match(/^cafe002:(.*)$/)?.[1]||''
+ key:i=>localStorage.key(i)?.match(/^diorama002:(.*)$/)?.[1]||''
 }
 const listeners=new Set()
 const read=(data,path)=>path?path.split('/').reduce((obj,k)=>obj?.[k],data):data

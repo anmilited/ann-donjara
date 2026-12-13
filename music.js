@@ -49,6 +49,12 @@ export function cue(type,own,delay){
  const t=ctx.currentTime+delay
  if(type==='turn')bright=own
  if(type==='offer'||type==='riichi')bright=true
+ if(type.startsWith('pet-')){
+  const n={'pet-left':72,'pet-top':76,'pet-right':79}[type]
+  note(n,t,.118,.095,'triangle',4)
+  note(n+4,t+.104,.26,.086,'triangle',-6)
+  return
+ }
  if(type==='discard'){
   note(77,t,.055,.14,'triangle',-14);note(60,t+.023,.09,.17,'triangle',-9)
   return
